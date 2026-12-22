@@ -1,5 +1,5 @@
 // Change VERSION with every upload. Phones then offer the update.
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const SHELL = `mkapp-${VERSION}`;
 const TILES = 'mktiles-1';
 const MAX_AGE = 30 * 864e5, MAX_TILES = 3000;
