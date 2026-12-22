@@ -133,6 +133,14 @@ input[type=checkbox]:checked::before { left: 27px; background: var(--text); }
 .drill-foot .actions .btn { flex: 1; order: 0; }
 #dmap { flex: 1; min-height: 0; border-block: 1px solid var(--line); }
 #dmap .maplibregl-ctrl-bottom-left { bottom: 0; left: 0; }
+#dial { flex: 1; min-height: 0; display: grid; place-items: center; border-block: 1px solid var(--line); }
+#dial svg { width: min(80%, 320px); max-height: 100%; }
+#dial circle { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+#dial line { stroke-width: 6; }
+#dial .you { stroke: var(--text); fill: var(--text); }
+#dial .to { stroke: #6FBF8B; fill: #6FBF8B; }
+#dial rect, #dial text { fill: var(--soft); }
+#dial text { font: 600 16px 'Open Sans', Arial, sans-serif; text-anchor: middle; }
 .pin { width: 24px; height: 24px; border-radius: 50%; background: var(--canvas); border: 4px solid var(--text); }
 
 @media (prefers-reduced-motion: no-preference) { .btn, .tile { transition: transform 60ms; } }

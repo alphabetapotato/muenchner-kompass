@@ -4,6 +4,7 @@ import { loadData, D, districtAt, dist } from './geo.js';
 import * as M from './map.js';
 import * as W from './walk.js';
 import { plan } from './route.js';
+import { DRILLS, play } from './extra.js';
 import { saveDistrict } from './tiles.js';
 import { unlock, learnStory, due, nextDue, drill, today } from './learn.js';
 import { $, esc, km, plural, sheet, closeSheet, toast } from './ui.js';
@@ -291,11 +292,15 @@ async function pagePractice() {
   else { const d = await nextDue(); title = 'All done for today'; text = `Next review: ${d === today(1) ? 'tomorrow' : new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`; main = next ? [`Learn ${esc(P(next).short)}`, () => district(next)] : null; }
   $('#v-practice').innerHTML = `<h1>Practice</h1>
     <div class="card stack"><h2 class="num">${title}</h2><p>${text}</p>${main ? `<div class="actions" style="margin-top:8px"><button class="btn primary" id="p-go">${main[0]}</button></div>` : ''}</div>
+    <div class="stack"><p class="meta">More drills</p>${DRILLS.map(([id, t, m, i]) => { const l = S.drills[id]; return `<button class="tile" data-play="${id}">${icon(i)}<span><b>${t}</b><span class="meta num">${l?.day === today() ? `Today ${l.right} of ${l.asked}` : m}</span></span>${icon('next')}</button>`; }).join('')}</div>
     <div class="stats num"><div class="card"><p class="meta">Learning</p><p class="big">${S.learnt.length}/25</p></div>
     <div class="card"><p class="meta">Correct</p><p class="big">${ok + bad ? Math.round((ok / (ok + bad)) * 100) + '%' : '–'}</p></div>
     <div class="card"><p class="meta">Solid</p><p class="big">${firm}</p></div></div>
     <p>Correct answers come back after 1, 3, 7 and 21 days. Mistakes come back tomorrow. A place is solid after three correct reviews in a row.</p>`;
   if (main) $('#p-go').onclick = main[1];
+  $('#v-practice').querySelectorAll('[data-play]').forEach((b) => (b.onclick = async () => {
+    try { const r = await play[b.dataset.play](); await pagePractice(); if (r.asked) toast(`${r.right} of ${r.asked} correct.${r.xp ? ` +${r.xp} XP.` : ''}`); } catch (e) { toast(e.message); }
+  }));
 }
 const nextDistrict = () => D().districts.features.map((f) => f.properties).filter((p) => !S.learnt.includes(p.n)).sort((a, b) => a.week - b.week || a.n - b.n)[0]?.n;
 function run() {

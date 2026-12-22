@@ -183,7 +183,9 @@ export async function plan(pts, free) {
       metres += len;
       for (let j = 1; j <= k; j++) await m.add([line[i - 1][0] + ((line[i][0] - line[i - 1][0]) * j) / k, line[i - 1][1] + ((line[i][1] - line[i - 1][1]) * j) / k]);
     }
-    return { order, line, metres, streets: [...new Set(m.streets().map((s) => s.name))] };
+    const far = new Map(); // metres walked along each street, in walking order
+    for (const s of m.streets()) far.set(s.name, (far.get(s.name) || 0) + s.lines.reduce((t, l) => t + l.slice(1).reduce((u, p, i) => u + dist(l[i], p), 0), 0));
+    return { order, line, metres, streets: [...far.keys()], main: [...far].filter(([, v]) => v >= 200).map(([k]) => k) };
   } catch (e) {
     console.info('Route estimate only:', e.message);
     const d = (i, j) => dist(pts[i], pts[j]), order = free ? bestOrder(n, d) : [...Array(n).keys()].map((i) => i + 1);
