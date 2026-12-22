@@ -1,10 +1,10 @@
 // Change VERSION with every upload. Phones then offer the update.
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const SHELL = `mkapp-${VERSION}`;
 const TILES = 'mktiles-1';
 const MAX_AGE = 30 * 864e5, MAX_TILES = 3000;
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
-  ...['app.css', 'maplibre-gl.css', 'maplibre-gl.js', 'mvt.js', 'icons.js', 'geo.js', 'store.js', 'tiles.js', 'match.js', 'map.js', 'ui.js', 'learn.js', 'walk.js', 'main.js',
+  ...['app.css', 'maplibre-gl.css', 'maplibre-gl.js', 'mvt.js', 'icons.js', 'geo.js', 'store.js', 'tiles.js', 'match.js', 'route.js', 'map.js', 'ui.js', 'learn.js', 'walk.js', 'main.js',
     'districts.json', 'transit.json', 'places.json', 'open-sans-400.woff2', 'open-sans-600.woff2', 'roboto-condensed-700.woff2'].map((f) => `./core/${f}`)];
 const SHELL_URLS = new Set(FILES.map((f) => new URL(f, self.location).href));
 

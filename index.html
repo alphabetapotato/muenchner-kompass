@@ -15,6 +15,7 @@
   <main>
     <section class="view" id="v-map">
       <div id="map"></div>
+      <div id="aim" hidden><span></span></div>
       <button class="btn" id="hud"><span><span class="meta" id="hm">Munich</span><br><span class="big" id="ht">Where are you?</span></span><span id="hi"></span></button>
       <div id="side">
         <button class="btn square" id="b-layers" aria-label="Map layers"></button>
@@ -46,7 +47,7 @@
     <div>
       <label class="meta" for="unlock">Slide right to unlock</label>
       <input type="range" id="unlock" min="0" max="100" value="0">
-      <button class="btn primary" id="wstop" disabled>End walk</button>
+      <div class="actions"><button class="btn" id="wmap" disabled>Show map</button><button class="btn" id="wstop" disabled>End walk</button></div>
     </div>
   </div>
   <div id="toast" role="status" hidden></div>
