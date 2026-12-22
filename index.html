@@ -26,6 +26,7 @@
         <input type="file" id="gpx" hidden>
       </div>
     </section>
+    <section class="view page" id="v-walks" hidden></section>
     <section class="view page" id="v-list" hidden></section>
     <section class="view page" id="v-practice" hidden></section>
     <section class="view page" id="v-you" hidden></section>
@@ -39,7 +40,9 @@
       <div><span class="meta">Time</span><span class="big" id="wt">0:00</span></div>
       <div><span class="meta">Distance</span><span class="big" id="wd">0 m</span></div>
       <div><span class="meta">Streets</span><span class="big" id="ws">0</span></div>
+      <div id="wnext" hidden><span><span class="meta">Next stop</span><br><span id="wn"></span></span><b id="wdir" class="num"></b></div>
     </div>
+    <div id="wstory" hidden><b id="wsn"></b><p id="wst"></p></div>
     <div>
       <label class="meta" for="unlock">Slide right to unlock</label>
       <input type="range" id="unlock" min="0" max="100" value="0">
