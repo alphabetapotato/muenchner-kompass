@@ -1,15 +1,23 @@
 // Live walks and GPX imports.
 import * as db from './store.js';
 import { S, save } from './store.js';
-import { dist, districtAt } from './geo.js';
+import { dist, wind, D } from './geo.js';
 import { Matcher, walkedParts, lengthOf, parseGpx, MAX_ACC, MAX_SPEED } from './match.js';
-import { unlock } from './learn.js';
+import { unlock, learnStory } from './learn.js';
 import { $, km } from './ui.js';
 
 const cell = ([x, y]) => `${Math.round(x * 6700)},${Math.round(y * 10000)}`; // about 11 m
 
-// Stores the result and returns what was new.
-export async function record({ matcher, distance, start, end, source }) {
+// Places within 45 m of any point of the track.
+export const placesNear = (p) => D().places.filter((x) => dist(p, x.c) <= 45).map((x) => x.id);
+
+// Stores the result and returns what was new. Memorials are never counted, listed or rewarded.
+export async function record({ matcher, distance, start, end, source, near = [] }) {
+  const met = [...new Set(near)].filter((id) => !D().placeById[id].memorial);
+  const places = met.filter((id) => !S.visited[id]);
+  for (const id of places) { S.visited[id] = start; await learnStory(id); }
+  const guided = D().walks.filter((w) => !S.done[w.id] && w.stops.every((id) => D().placeById[id].memorial || met.includes(id)));
+  guided.forEach((w) => (S.done[w.id] = start));
   const found = matcher.streets(), fresh = [];
   for (const s of found) {
     const old = await db.get('streets', s.k);
@@ -28,11 +36,11 @@ export async function record({ matcher, distance, start, end, source }) {
   const districts = [...new Set(found.map((s) => s.d))];
   const opened = [];
   for (const d of districts) if (await unlock(d)) opened.push(d);
-  const xp = distance >= 300 ? 30 + fresh.length * 5 : 0;
+  const xp = (distance >= 300 ? 30 + fresh.length * 5 : 0) + guided.length * 50;
   S.xp += xp; S.walksSinceBackup++;
   await db.put('walks', String(start), { start, end, source, distance: Math.round(distance), streets: found.map((s) => s.k), fresh: fresh.length, districts, xp });
   await save();
-  return { found, fresh, districts, opened, xp, distance, minutes: Math.round((end - start) / 60000), missing: matcher.missing };
+  return { places, guided, found, fresh, districts, opened, xp, distance, minutes: Math.round((end - start) / 60000), missing: matcher.missing };
 }
 
 export async function importGpx(text, onProgress) {
@@ -42,13 +50,14 @@ export async function importGpx(text, onProgress) {
   if (!parts.length) throw new Error('No walking found in this file. It may be a ride or too inaccurate.');
   const m = new Matcher();
   let distance = 0, n = 0;
+  const near = new Set();
   for (const part of parts) {
     m.breakTrail();
-    for (const { p } of part) { await m.add(p); if (!(++n % 50)) onProgress?.(n / kept); }
+    for (const { p } of part) { await m.add(p); placesNear(p).forEach((id) => near.add(id)); if (!(++n % 50)) onProgress?.(n / kept); }
     distance += lengthOf(part);
   }
   if (m.missing > kept / 4) throw new Error('The street map could not be loaded. Go online and import again.');
-  return { ...(await record({ matcher: m, distance, start: pts[0].t, end: pts[pts.length - 1].t, source: 'gpx' })), rejected, hasAcc };
+  return { ...(await record({ matcher: m, near: [...near], distance, start: pts[0].t, end: pts[pts.length - 1].t, source: 'gpx' })), rejected, hasAcc };
 }
 
 // --- live walk with the screen kept on ---
@@ -74,12 +83,22 @@ function draw() {
   $('#ws').textContent = w.m.done.size;
   $('#wa').textContent = w.error || (w.acc === null ? 'Waiting for GPS' : `GPS ${w.acc} m${w.acc > MAX_ACC ? ', too inaccurate' : ''}`);
   $('#wl').textContent = w.lock;
+  const g = w.guide, i = g ? g.stops.findIndex((id) => !w.near.has(id)) : -1;
+  $('#wnext').hidden = !g;
+  if (g) {
+    const to = i < 0 ? { de: g.to, c: g.end } : D().placeById[g.stops[i]];
+    $('#wn').textContent = `${i < 0 ? 'End' : `${i + 1}/${g.stops.length}`} · ${to.de}`;
+    $('#wdir').textContent = w.p ? `${km(dist(w.p, to.c))} ${wind(w.p, to.c)}` : '…';
+  }
+  const at = w.at && D().placeById[w.at];
+  $('#wstory').hidden = !at;
+  if (at) { $('#wsn').textContent = at.de; $('#wst').textContent = at.story; }
 }
 
-export async function start(onDone, onMove) {
+export async function start(onDone, onMove, guide = null) {
   if (w) return;
   if (!navigator.geolocation) throw new Error('This browser has no location access.');
-  w = { m: new Matcher(), start: Date.now(), distance: 0, anchor: null, acc: null, hist: [], lock: 'Screen lock…', chain: Promise.resolve(), error: '' };
+  w = { m: new Matcher(), start: Date.now(), distance: 0, anchor: null, acc: null, hist: [], lock: 'Screen lock…', guide, near: new Set(), at: null, p: null, chain: Promise.resolve(), error: '' };
   $('#walk').hidden = false;
   resetSlider();
   w.id = navigator.geolocation.watchPosition(({ coords: c }) => {
@@ -87,7 +106,11 @@ export async function start(onDone, onMove) {
     const now = Date.now(), p = [c.longitude, c.latitude];
     w.error = ''; w.acc = Math.round(c.accuracy);
     if (c.accuracy > MAX_ACC) return draw();
-    onMove(p);
+    onMove(p); w.p = p;
+    for (const id of placesNear(p)) {
+      if (!w.near.has(id) && !D().placeById[id].memorial) navigator.vibrate?.(200);
+      w.near.add(id); w.at = id;
+    }
     if (w.hist.length && now - w.hist[w.hist.length - 1].t > 30000) { w.hist = []; w.anchor = null; const m = w.m; w.chain = w.chain.then(() => m.breakTrail()); }
     w.hist.push({ p, t: now });
     while (now - w.hist[0].t > 10000) w.hist.shift();
@@ -104,7 +127,7 @@ export async function start(onDone, onMove) {
   w.onDone = onDone;
   await wake(); draw();
 }
-const snapshot = () => w && db.put('kv', 'live', { start: w.start, end: Date.now(), distance: w.distance, done: w.m.streets() });
+const snapshot = () => w && db.put('kv', 'live', { start: w.start, end: Date.now(), distance: w.distance, done: w.m.streets(), near: [...w.near] });
 
 async function stop() {
   const x = w;
@@ -112,7 +135,7 @@ async function stop() {
   await x.chain; w = null;
   x.sentinel?.release().catch(() => {});
   $('#walk').hidden = true;
-  const res = x.distance < 50 && !x.m.done.size ? null : await record({ matcher: x.m, distance: x.distance, start: x.start, end: Date.now(), source: 'live' });
+  const res = x.distance < 50 && !x.m.done.size ? null : await record({ matcher: x.m, near: [...x.near], distance: x.distance, start: x.start, end: Date.now(), source: 'live' });
   await db.del('kv', 'live');
   x.onDone(res);
 }
@@ -123,7 +146,7 @@ export async function recover() {
   if (!l) return null;
   await db.del('kv', 'live');
   if (l.distance < 50 && !l.done.length) return null;
-  return record({ matcher: { streets: () => l.done, missing: 0 }, distance: l.distance, start: l.start, end: l.end, source: 'live' });
+  return record({ matcher: { streets: () => l.done, missing: 0 }, near: l.near, distance: l.distance, start: l.start, end: l.end, source: 'live' });
 }
 
 // Unlocking needs a drag from the left edge, so pocket taps do nothing.

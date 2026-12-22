@@ -11,6 +11,9 @@ export function bearing(a, b) { // degrees, 0 = north
   return (Math.atan2((b[0] - a[0]) * mLng(a[1]), (b[1] - a[1]) * M_LAT) * 180) / Math.PI;
 }
 
+const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+export const wind = (a, b) => WINDS[Math.round(((bearing(a, b) + 360) % 360) / 45) % 8];
+
 // Nearest point on segment a-b.
 export function snap(p, a, b) {
   const kx = mLng(p[1]);
@@ -59,8 +62,10 @@ export const lngLatOf = (x, y, z) => {
 
 let data = null;
 export async function loadData() {
-  const [d, t] = await Promise.all(['districts', 'transit'].map((f) => fetch(`./core/${f}.json`).then((r) => r.json())));
-  data = { districts: d.districts, hoods: d.hoods, lines: t.lines, stops: t.stops };
+  const [d, t, p] = await Promise.all(['districts', 'transit', 'places'].map((f) => fetch(`./core/${f}.json`).then((r) => r.json())));
+  data = { districts: d.districts, hoods: d.hoods, lines: t.lines, stops: t.stops, ...p };
+  data.placeById = Object.fromEntries(p.places.map((x) => [x.id, x]));
+  data.walkById = Object.fromEntries(p.walks.map((x) => [x.id, x]));
   data.byN = Object.fromEntries(d.districts.features.map((f) => [f.properties.n, f]));
   data.hoodById = Object.fromEntries(d.hoods.features.map((f) => [f.id, f]));
   return data;

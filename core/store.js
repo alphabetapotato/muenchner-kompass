@@ -19,9 +19,9 @@ export async function all(n) {
   return k.map((key, i) => [key, v[i]]);
 }
 
-const DEFAULTS = { xp: 0, guess: true, dark: false, fog: true, transit: false, hoods: false, learnt: [], totals: {}, lastBackup: 0, walksSinceBackup: 0 };
-export const S = { ...DEFAULTS };
-export async function loadState() { Object.assign(S, DEFAULTS, await get('kv', 'state')); }
+const defaults = () => ({ xp: 0, guess: true, dark: false, fog: true, transit: false, hoods: false, learnt: [], totals: {}, lastBackup: 0, walksSinceBackup: 0, places: true, visited: {}, done: {} });
+export const S = defaults();
+export async function loadState() { Object.assign(S, defaults(), await get('kv', 'state')); }
 export const save = () => put('kv', 'state', { ...S });
 
 export async function exportAll() {

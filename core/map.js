@@ -78,9 +78,11 @@ export function initMain(el, onTap) {
   main.fitBounds([[11.36, 48.06], [11.72, 48.25]], { padding: 16, animate: false });
   canvas = document.createElement('canvas');
   canvas.className = 'fog';
-  main.getContainer().insertBefore(canvas, main.getContainer().querySelector('.maplibregl-control-container'));
+  main.getCanvasContainer().append(canvas); // above the map, below the place markers
   main.on('style.load', () => { applyLayers(); setWalked(walked); setMe(me); });
   main.on('render', fog);
+  const near = () => main.getContainer().classList.toggle('near', main.getZoom() >= 12.3);
+  main.on('zoom', near); near();
   main.on('click', (e) => onTap([e.lngLat.lng, e.lngLat.lat]));
 }
 
@@ -107,8 +109,8 @@ export const show = (n, inner) => main.fitBounds(bounds(D().byN[n].geometry), { 
 
 // Flat fog over the city, cut open along every street that was really walked.
 function fog() {
-  const r = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); }
+  const r = window.devicePixelRatio || 1, w = main.getContainer().clientWidth, h = main.getContainer().clientHeight;
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
   const c = canvas.getContext('2d');
   c.setTransform(r, 0, 0, r, 0, 0);
   c.clearRect(0, 0, w, h);
@@ -128,3 +130,28 @@ function fog() {
   c.stroke();
   c.globalCompositeOperation = 'source-over';
 }
+
+// Place markers. A guided walk shows only its own stops, numbered in order.
+let marks = [];
+export function drawPlaces(onTap, walk) {
+  marks.forEach((m) => m.remove());
+  const list = walk ? walk.stops.map((id) => D().placeById[id]) : S.places ? D().places : [];
+  marks = list.map((p, i) => {
+    const el = document.createElement('button');
+    el.className = `mark${p.memorial ? ' memorial' : S.visited[p.id] ? ' seen' : ''}${walk ? ' stop' : ''}`;
+    el.setAttribute('aria-label', p.de);
+    el.innerHTML = `<span>${walk ? i + 1 : ''}</span>`;
+    el.addEventListener('click', (e) => { e.stopPropagation(); onTap(p.id); });
+    return new maplibregl.Marker({ element: el }).setLngLat(p.c).addTo(main);
+  });
+  if (walk) for (const [t, c] of [['Start', walk.start], ['End', walk.end]]) {
+    if (t === 'End' && walk.from === walk.to) continue;
+    marks.push(new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'flag', textContent: walk.from === walk.to ? 'Start and end' : t }), anchor: 'bottom' }).setLngLat(c).addTo(main));
+  }
+}
+export function showWalk(w, inner) {
+  const pts = [w.start, w.end, ...w.stops.map((s) => D().placeById[s].c)];
+  const x = pts.map((p) => p[0]), y = pts.map((p) => p[1]);
+  main.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: inner, maxZoom: 16, duration: 600 });
+}
+export const goTo = (c, below) => main.easeTo({ center: c, zoom: Math.max(main.getZoom(), 15), offset: [0, (100 - below) / 2], duration: 600 });
