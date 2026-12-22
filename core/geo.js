@@ -1,0 +1,74 @@
+// Distances, tile maths and district lookup. Everything here works offline.
+export const M_LAT = 111320;
+export const mLng = (lat) => M_LAT * Math.cos((lat * Math.PI) / 180);
+
+export function dist(a, b) { // metres, points are [lng, lat]; accurate at city scale
+  const kx = mLng((a[1] + b[1]) / 2);
+  return Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * M_LAT);
+}
+
+export function bearing(a, b) { // degrees, 0 = north
+  return (Math.atan2((b[0] - a[0]) * mLng(a[1]), (b[1] - a[1]) * M_LAT) * 180) / Math.PI;
+}
+
+// Nearest point on segment a-b.
+export function snap(p, a, b) {
+  const kx = mLng(p[1]);
+  const vx = (b[0] - a[0]) * kx, vy = (b[1] - a[1]) * M_LAT;
+  const px = (p[0] - a[0]) * kx, py = (p[1] - a[1]) * M_LAT;
+  const len = vx * vx + vy * vy;
+  const t = len ? Math.max(0, Math.min(1, (px * vx + py * vy) / len)) : 0;
+  return { d: Math.hypot(px - t * vx, py - t * vy), at: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] };
+}
+
+function inRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const polys = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates);
+export const inside = (p, g) => polys(g).some((r) => inRing(p, r[0]) && !r.slice(1).some((h) => inRing(p, h)));
+
+export function distToPolygon(p, g) {
+  if (inside(p, g)) return 0;
+  let best = Infinity;
+  for (const poly of polys(g)) for (const r of poly) for (let i = 1; i < r.length; i++) best = Math.min(best, snap(p, r[i - 1], r[i]).d);
+  return best;
+}
+
+export function bounds(g) {
+  const b = [[Infinity, Infinity], [-Infinity, -Infinity]];
+  for (const poly of polys(g)) for (const [x, y] of poly[0]) {
+    b[0][0] = Math.min(b[0][0], x); b[0][1] = Math.min(b[0][1], y);
+    b[1][0] = Math.max(b[1][0], x); b[1][1] = Math.max(b[1][1], y);
+  }
+  return b;
+}
+
+export const tileOf = ([lng, lat], z) => {
+  const n = 2 ** z, r = (lat * Math.PI) / 180;
+  return [((lng + 180) / 360) * n, ((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * n];
+};
+export const lngLatOf = (x, y, z) => {
+  const n = 2 ** z;
+  return [(x / n) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI];
+};
+
+let data = null;
+export async function loadData() {
+  const [d, t] = await Promise.all(['districts', 'transit'].map((f) => fetch(`./core/${f}.json`).then((r) => r.json())));
+  data = { districts: d.districts, hoods: d.hoods, lines: t.lines, stops: t.stops };
+  data.byN = Object.fromEntries(d.districts.features.map((f) => [f.properties.n, f]));
+  data.hoodById = Object.fromEntries(d.hoods.features.map((f) => [f.id, f]));
+  return data;
+}
+export const D = () => data;
+let lastHit = null;
+export function districtAt(p) {
+  if (lastHit && inside(p, lastHit.geometry)) return lastHit.properties.n;
+  lastHit = data.districts.features.find((f) => inside(p, f.geometry)) || null;
+  return lastHit ? lastHit.properties.n : null;
+}
