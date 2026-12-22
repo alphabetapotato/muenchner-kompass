@@ -1,11 +1,12 @@
 // Change VERSION with every upload. Phones then offer the update.
-const VERSION = '0.7.0';
+const VERSION = '0.9.0';
 const SHELL = `mkapp-${VERSION}`;
 const TILES = 'mktiles-1';
+const PICS = 'mkpics-1', PHOTOS = 'https://upload.wikimedia.org/', MAX_PICS = 800;
 const MAX_AGE = 30 * 864e5, MAX_TILES = 3000;
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
-  ...['app.css', 'maplibre-gl.css', 'maplibre-gl.js', 'mvt.js', 'icons.js', 'geo.js', 'store.js', 'tiles.js', 'match.js', 'route.js', 'extra.js', 'map.js', 'ui.js', 'learn.js', 'walk.js', 'main.js',
-    'districts.json', 'transit.json', 'places.json', 'open-sans-400.woff2', 'open-sans-600.woff2', 'roboto-condensed-700.woff2'].map((f) => `./core/${f}`)];
+  ...['app.css', 'maplibre-gl.css', 'maplibre-gl.js', 'mvt.js', 'icons.js', 'geo.js', 'store.js', 'tiles.js', 'match.js', 'route.js', 'extra.js', 'guide.js', 'map.js', 'ui.js', 'pics.js', 'learn.js', 'walk.js', 'main.js',
+    'districts.json', 'transit.json', 'places.json', 'pics.json', 'open-sans-400.woff2', 'open-sans-600.woff2', 'roboto-condensed-700.woff2'].map((f) => `./core/${f}`)];
 const SHELL_URLS = new Set(FILES.map((f) => new URL(f, self.location).href));
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))));
@@ -38,9 +39,19 @@ async function trim(c) {
   if (k.length > MAX_TILES) await Promise.all(k.slice(0, k.length - MAX_TILES + 300).map((x) => c.delete(x)));
 }
 
+// Photos never change under the same address, so the first copy is kept.
+async function photo(url) {
+  const c = await caches.open(PICS), old = await c.match(url);
+  if (old) return old;
+  const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+  if (r.ok) { await c.put(url, r.clone()); const k = await c.keys(); if (k.length > MAX_PICS) await Promise.all(k.slice(0, 50).map((x) => c.delete(x))); }
+  return r;
+}
+
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
+  if (e.request.url.startsWith(PHOTOS) && e.request.mode === 'cors') return e.respondWith(photo(e.request.url));
   if (u.hostname === 'tiles.openfreemap.org') return e.respondWith(mapFile(e.request));
   u.search = ''; u.hash = '';
   if (SHELL_URLS.has(u.href)) e.respondWith(caches.open(SHELL).then((c) => c.match(u.href)).then((r) => r || fetch(e.request)));
