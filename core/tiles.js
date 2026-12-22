@@ -5,28 +5,51 @@ import { tileOf, lngLatOf, districtAt, bounds, D, distToPolygon } from './geo.js
 const Z = 14;
 export const TILEJSON = 'https://tiles.openfreemap.org/planet';
 let template = null;
-const mem = new Map();
+const mem = new Map(), raw = new Map();
 
 async function url(z, x, y) {
   template ||= fetch(TILEJSON).then((r) => { if (!r.ok) throw new Error('offline'); return r.json(); }).then((j) => j.tiles[0]);
   try { return (await template).replace('{z}', z).replace('{x}', x).replace('{y}', y); } catch (e) { template = null; throw e; }
 }
 
-async function streetsInTile(x, y) {
+async function tile(x, y) {
   const key = `${x}/${y}`;
-  if (mem.has(key)) return mem.get(key);
+  if (raw.has(key)) return raw.get(key);
   const job = (async () => {
     const r = await fetch(await url(Z, x, y));
     if (!r.ok) throw new Error('Map tile missing');
     const buf = await r.arrayBuffer();
-    if (!buf.byteLength) return [];
-    const layer = new VectorTile(new PbfReader(new Uint8Array(buf))).layers.transportation_name;
+    return buf.byteLength ? new VectorTile(new PbfReader(new Uint8Array(buf))).layers : {};
+  })();
+  raw.set(key, job);
+  if (raw.size > 40) raw.delete(raw.keys().next().value);
+  job.catch(() => raw.delete(key));
+  return job;
+}
+const place = (x, y, layer) => (p) => lngLatOf(x + p.x / layer.extent, y + p.y / layer.extent, Z);
+
+// Everything walkable in a tile, with the tags that decide whether you may walk there.
+export async function waysInTile(x, y) {
+  const layer = (await tile(x, y)).transportation, out = [];
+  for (let i = 0; layer && i < layer.length; i++) {
+    const f = layer.feature(i);
+    if (f.type === 1) continue; // squares come as areas; their edge is walkable
+    for (const line of f.loadGeometry()) out.push({ ...f.properties, line: line.map(place(x, y, layer)) });
+  }
+  return out;
+}
+
+async function streetsInTile(x, y) {
+  const key = `${x}/${y}`;
+  if (mem.has(key)) return mem.get(key);
+  const job = (async () => {
+    const layer = (await tile(x, y)).transportation_name;
     const out = [];
     for (let i = 0; layer && i < layer.length; i++) {
       const f = layer.feature(i);
       const name = f.properties.name;
       if (!name || f.type !== 2 || f.properties.class === 'motorway' || f.properties.class === 'rail' || f.properties.class === 'transit') continue;
-      for (const line of f.loadGeometry()) out.push({ name, line: line.map((p) => lngLatOf(x + p.x / layer.extent, y + p.y / layer.extent, Z)) });
+      for (const line of f.loadGeometry()) out.push({ name, line: line.map(place(x, y, layer)) });
     }
     return out;
   })();

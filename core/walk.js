@@ -95,8 +95,8 @@ function draw() {
   if (at) { $('#wsn').textContent = at.de; $('#wst').textContent = at.story; }
 }
 
-export async function start(onDone, onMove, guide = null) {
-  if (w) return;
+export async function start(onDone, onMove, guide = null, onMap) {
+  if (w) return show();
   if (!navigator.geolocation) throw new Error('This browser has no location access.');
   w = { m: new Matcher(), start: Date.now(), distance: 0, anchor: null, acc: null, hist: [], lock: 'Screen lock…', guide, near: new Set(), at: null, p: null, chain: Promise.resolve(), error: '' };
   $('#walk').hidden = false;
@@ -124,7 +124,7 @@ export async function start(onDone, onMove, guide = null) {
   }, (e) => { if (w) { w.error = e.code === 1 ? 'Location is blocked. Allow it in Chrome.' : 'No GPS signal'; draw(); } }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   w.tick = setInterval(draw, 1000);
   w.keep = setInterval(snapshot, 15000);
-  w.onDone = onDone;
+  w.onDone = onDone; w.onMap = onMap;
   await wake(); draw();
 }
 const snapshot = () => w && db.put('kv', 'live', { start: w.start, end: Date.now(), distance: w.distance, done: w.m.streets(), near: [...w.near] });
@@ -152,10 +152,12 @@ export async function recover() {
 // Unlocking needs a drag from the left edge, so pocket taps do nothing.
 let ok = false;
 const slider = () => $('#unlock');
-function resetSlider() { slider().value = 0; $('#wstop').disabled = true; }
+function resetSlider() { slider().value = 0; $('#wstop').disabled = $('#wmap').disabled = true; }
+export function show() { resetSlider(); $('#walk').hidden = false; draw(); }
 export function bindWalk() {
   slider().addEventListener('pointerdown', (e) => { const b = slider().getBoundingClientRect(); ok = (e.clientX - b.left) / b.width < 0.2; });
-  slider().addEventListener('input', () => { if (!ok) return resetSlider(); $('#wstop').disabled = +slider().value < 90; });
+  slider().addEventListener('input', () => { if (!ok) return resetSlider(); $('#wstop').disabled = $('#wmap').disabled = +slider().value < 90; });
   slider().addEventListener('change', () => { if (+slider().value < 90) resetSlider(); });
   $('#wstop').addEventListener('click', stop);
+  $('#wmap').addEventListener('click', () => { $('#walk').hidden = true; w.onMap?.(); });
 }

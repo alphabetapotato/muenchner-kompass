@@ -1,8 +1,9 @@
 import * as db from './store.js';
 import { S, save } from './store.js';
-import { loadData, D, districtAt } from './geo.js';
+import { loadData, D, districtAt, dist } from './geo.js';
 import * as M from './map.js';
 import * as W from './walk.js';
+import { plan } from './route.js';
 import { saveDistrict } from './tiles.js';
 import { unlock, learnStory, due, nextDue, drill, today } from './learn.js';
 import { $, esc, km, plural, sheet, closeSheet, toast } from './ui.js';
@@ -12,6 +13,7 @@ const TABS = [['map', 'Map', 'map'], ['walks', 'Walks', 'walk'], ['list', 'Distr
 let here = null, seen = new Set(); // seen: districts revealed in this session
 const P = (n) => D().byN[n].properties;
 let guide = null; // the guided walk shown on the map
+let aiming = null; // set while a point is chosen on the map
 const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const source = (k, p) => { const [t, u] = D().sources[k]; return `<p class="src"><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>, p. ${p}</p>`; };
 const level = (xp) => Math.floor(Math.sqrt(xp / 100)) + 1;
@@ -26,6 +28,7 @@ async function refreshMap() { M.setWalked((await walkedStreets()).all.flatMap((s
 
 // ---------- header on the map ----------
 function hud() {
+  if (aiming) { $('#hm').textContent = 'Move the map under the cross'; $('#ht').textContent = aiming.title; $('#hi').innerHTML = ''; return; }
   const n = here && districtAt(here);
   const hide = n && S.guess && !seen.has(n);
   $('#hm').textContent = !here ? 'Munich' : !n ? 'Outside Munich' : hide ? 'You are here' : `District ${n}`;
@@ -33,6 +36,7 @@ function hud() {
   $('#hi').innerHTML = icon(!here ? 'locate' : hide ? 'help' : 'next');
 }
 function hudTap() {
+  if (aiming) return;
   if (!here) return locate();
   const n = districtAt(here);
   if (!n) return toast('You are outside the city boundary.');
@@ -121,28 +125,102 @@ async function place(id) {
 }
 // The whole walk, clear of the header and the buttons.
 const refit = () => { if (guide) M.showWalk(guide, { top: 136, bottom: 168, left: 48, right: 80 }); };
-function setGuide(w) { guide = w; M.drawPlaces(place, guide); $('#b-walk span').textContent = w ? 'Start this walk' : 'Start walk'; $('#b-gpx span').textContent = w ? 'Close walk' : 'Import GPX'; }
+function setGuide(w) { guide = w; M.drawPlaces(place, guide); buttons(); }
+function buttons() {
+  const [a, b] = aiming ? [aiming.label, 'Cancel'] : W.active() ? ['Back to walk', ''] : guide ? ['Start this walk', 'Close walk'] : ['Start walk', 'Import GPX'];
+  $('#b-walk').innerHTML = `${icon(aiming ? 'check' : 'walk')}<span>${a}</span>`; $('#b-gpx').innerHTML = `${icon(aiming || guide ? 'close' : 'upload')}<span>${b}</span>`; $('#b-gpx').hidden = !b;
+}
+
+// A walk with your own start and end. Trips keep only the choice: 'home', 'start' or a point.
+function shape(w) {
+  const t = S.trips[w.id] || {};
+  const at = (v, side) => (Array.isArray(v) ? { c: v, name: 'Chosen point' } : v === 'home' && S.home ? { c: S.home, name: 'Home' } : { c: w[side], name: side === 'start' ? w.from : w.to });
+  const a = at(t.start, 'start'), b = t.end === 'start' ? a : at(t.end, 'end');
+  return { ...w, start: a.c, from: a.name, end: b.c, to: b.name, own: a.c !== w.start || b.c !== w.end, km: t.km || w.km, min: t.km ? t.min : w.min };
+}
+const spoken = (n) => ({ Home: 'home', 'Chosen point': 'your chosen point' })[n] || esc(n);
+const loop = (w) => dist(w.start, w.end) < 30;
+const minutes = (kms, stops) => Math.max(5, Math.round((kms / 4.2 * 60 + 4 * stops) / 5) * 5);
 function guided(id) {
-  const w = D().walkById[id];
-  tab('map'); setGuide(w);
+  const w = shape(D().walkById[id]);
+  tab('map'); setGuide(w); walkSheet(w, 'Finding the way…');
+  plan([w.start, ...w.stops.map((s) => D().placeById[s].c), w.end], w.own).then(async (r) => {
+    if (guide !== w) return; // another walk was opened meanwhile
+    const kms = +(r.metres / 1000).toFixed(1);
+    Object.assign(w, { stops: r.order.map((i) => w.stops[i - 1]), line: r.line, streets: r.streets, km: kms, min: minutes(kms, w.stops.length) });
+    if (r.line) { S.trips[id] = { ...S.trips[id], km: w.km, min: w.min }; await save(); }
+    M.drawPlaces(place, w);
+    if ($(`#sheet [data-trip="${id}"]`)) walkSheet(w, r.line ? '' : 'The street map could not be loaded. Distance and time are estimates.');
+  });
+}
+function walkSheet(w, note) {
+  const end = (side, name) => `<button class="tile" data-end="${side}">${icon(name === 'Home' ? 'home' : 'walk')}<span><b>${esc(name)}</b><span class="meta">${side === 'start' ? 'Start' : 'End'} · Change</span></span>${icon('edit')}</button>`;
   sheet({
     meta: `Week ${w.week} · about ${w.km} km · ${w.min} min`,
     title: esc(w.title),
-    body: `<p>${w.from === w.to ? `Starts and ends at ${esc(w.from)}.` : `From ${esc(w.from)} to ${esc(w.to)}.`}<br>${w.tags.map(esc).join(' · ')}</p>
+    body: `<p data-trip="${w.id}">${loop(w) ? `Starts and ends at ${spoken(w.from)}.` : `From ${spoken(w.from)} to ${spoken(w.to)}.`}<br>${w.tags.map(esc).join(' · ')}</p>
+      ${note ? `<p>${note}</p>` : ''}
+      <div class="stack">${end('start', w.from)}${w.stops.map((s, i) => { const p = D().placeById[s]; return `<button class="tile" data-p="${s}"><span class="big">${i + 1}</span><span><b>${esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : esc(p.en)}</span></span>${icon('next')}</button>`; }).join('')}${end('end', w.to)}</div>
       <p><b>Your task</b><br>${esc(w.task)}</p>
-      <div class="stack">${w.stops.map((s, i) => { const p = D().placeById[s]; return `<button class="tile" data-p="${s}"><span class="big">${i + 1}</span><span><b>${esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : esc(p.en)}</span></span>${icon('next')}</button>`; }).join('')}</div>
-      <p>The app shows how far and in which direction the next stop is. You choose the way.</p>`,
+      ${w.streets?.length ? `<div><p class="meta">Along the way</p><p>${w.streets.map(esc).join(', ')}</p></div>` : ''}
+      <p>The line on the map is a suggestion. Follow the signs and crossings you find.</p>`,
     actions: [{ label: 'Start this walk', primary: true, icon: 'walk', run: startWalk }],
     close: refit,
   });
   bindPlaces();
+  $('#sheet').querySelectorAll('[data-end]').forEach((b) => (b.onclick = () => endSheet(w.id, b.dataset.end)));
   M.showWalk(w, { top: 128, bottom: $('#sheet').offsetHeight + 24, left: 48, right: 48 });
+}
+async function setEnd(id, side, v) {
+  const t = { ...S.trips[id], [side]: v };
+  delete t.km; delete t.min; if (!v) delete t[side];
+  S.trips[id] = t; await save();
+  guided(id);
+}
+function endSheet(id, side) {
+  const w = D().walkById[id], start = side === 'start', set = (v) => setEnd(id, side, v);
+  const o = [
+    S.home ? ['home', 'Home', 'Saved on this phone', () => set('home')] : ['home', 'Set my home', 'Saved only on this phone', async () => { if (await setHome()) set('home'); else guided(id); }],
+    start ? null : ['walk', 'Back to the start', 'A round trip', () => set('start')],
+    ['locate', 'Where I am now', 'Uses GPS once', () => { toast('Finding you…'); position().then((p) => set(p), (e) => { toast(e.message); }); }],
+    ['map', 'Choose on the map', 'Move the map under the cross', async () => { const p = await aim(start ? 'Where do you start?' : 'Where do you end?', start ? 'Start here' : 'End here', shape(w)[side]); p ? set(p) : guided(id); }],
+    ['check', esc(start ? w.from : w.to), 'Suggested', () => set(null)],
+  ].filter(Boolean);
+  const el = sheet({ meta: esc(w.title), title: start ? 'Where do you start?' : 'Where do you end?', body: `<div class="stack">${o.map(([i, t, m], k) => `<button class="tile" data-o="${k}">${icon(i)}<span><b>${t}</b><span class="meta">${m}</span></span></button>`).join('')}</div>`, close: refit });
+  el.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => o[b.dataset.o][3]()));
+}
+const five = (p) => p.map((v) => +v.toFixed(5));
+const position = () => new Promise((ok, no) => {
+  if (!navigator.geolocation) return no(new Error('This browser has no location access.'));
+  navigator.geolocation.getCurrentPosition(({ coords: c }) => { const p = five([c.longitude, c.latitude]); moved(p); districtAt(p) ? ok(p) : no(new Error('You are outside Munich. Choose a point on the map.')); },
+    (e) => no(new Error(e.code === 1 ? 'Location is blocked. Allow it for this site in Chrome.' : 'No location yet. Try again outside.')), { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+});
+
+// Choosing a point: the middle of the map counts. Resolves to a point, or null if cancelled.
+function aim(title, label, at) {
+  tab('map');
+  return new Promise((ok) => {
+    aiming = { title, label, done: (p, left) => { aiming = null; $('#aim').hidden = true; $('#v-map').classList.remove('aiming'); buttons(); hud(); if (!left) ok(p); } };
+    $('#aim').hidden = false; $('#v-map').classList.add('aiming'); buttons(); hud();
+    M.main.easeTo({ center: at, zoom: Math.max(M.main.getZoom(), 16.5), duration: 600 });
+  });
+}
+async function setHome() {
+  const p = await aim('Where is your home?', 'Save as home', S.home || here || (guide ? guide.start : [11.5755, 48.1372]));
+  if (!p) return false;
+  if (!districtAt(p)) { toast('This point is outside Munich.'); return false; }
+  await changeHome(p); return true;
+}
+async function changeHome(p) { // distances of walks that use home are worked out again
+  S.home = p;
+  for (const t of Object.values(S.trips)) if (t.start === 'home' || t.end === 'home') { delete t.km; delete t.min; if (!p) { if (t.start === 'home') delete t.start; if (t.end === 'home') delete t.end; } }
+  await save();
 }
 function pageWalks() {
   const weeks = {};
-  D().walks.forEach((w) => (weeks[w.week] ||= []).push(w));
+  D().walks.map(shape).forEach((w) => (weeks[w.week] ||= []).push(w));
   $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories, for Weeks 1, 4, 5 and 6. The others follow.</p>` + Object.entries(weeks).map(([k, ws]) => `<div class="stack"><div class="week meta"><span>Week ${k} · ${esc(P(ws[0].n).short)}</span><span class="num">${ws.filter((w) => S.done[w.id]).length}/${ws.length}</span></div>
-    ${ws.map((w) => `<button class="tile" data-w="${w.id}"><span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`).join('')}</div>`).join('');
+    ${ws.map((w) => `<button class="tile" data-w="${w.id}"><span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`).join('')}</div>`).join('');
   $('#v-walks').querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => guided(b.dataset.w)));
 }
 async function share(text) {
@@ -185,7 +263,7 @@ function summary(r, title = 'Walk saved') {
 const backupDue = () => S.walksSinceBackup >= 3 || (S.walksSinceBackup > 0 && Date.now() - S.lastBackup > 7 * 864e5 && S.lastBackup > 0);
 async function startWalk() {
   closeSheet();
-  try { await W.start((r) => summary(r), moved, guide); } catch (e) { toast(e.message); }
+  try { await W.start((r) => summary(r), moved, guide, () => { tab('map'); buttons(); if (here) M.main.easeTo({ center: here, zoom: 16 }); }); } catch (e) { toast(e.message); }
 }
 async function gpx(e) {
   const f = e.target.files[0]; e.target.value = '';
@@ -236,13 +314,17 @@ async function pageYou() {
       <div class="card"><p class="meta">Streets</p><p class="big">${all.length}</p></div></div>
     ${walks.length ? `<div class="card stack"><p class="meta">Last walks</p>${walks.slice(0, 5).map((w) => `<p class="num">${new Date(w.start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${km(w.distance)}, ${plural(w.streets.length, 'street')}</p>`).join('')}</div>` : ''}
     <div class="card"><label class="row"><span>Guess the district first</span><input type="checkbox" id="o-guess" ${S.guess ? 'checked' : ''}></label></div>
+    <div class="card stack"><p class="meta">Home</p><p>${S.home ? 'Your home is saved only on this phone. Walks can start or end there.' : 'Save your home to start walks there. It stays on this phone.'}</p>
+      <div class="actions"><button class="btn" id="o-home">${S.home ? 'Change' : 'Set my home'}</button>${S.home ? '<button class="btn" id="o-nohome">Delete</button>' : ''}</div></div>
     <div class="card stack"><p class="meta">Backup</p><p>${persisted ? 'Your progress is stored on this phone.' : 'Your progress is stored on this phone, but Chrome may delete it if space runs out.'} ${S.lastBackup ? `Last backup: ${new Date(S.lastBackup).toLocaleDateString('en-GB')}.` : 'No backup yet.'}</p>
-      <p>The backup shows where you walked. Keep it private.</p>
+      <p>The backup shows where you walked and where your home is. Keep it private.</p>
       <div class="actions"><button class="btn" id="o-export">${icon('download')}Save</button><button class="btn" id="o-import">${icon('upload')}Restore</button></div><input type="file" id="o-file" hidden></div>
     <div class="card stack"><p class="meta">App</p><p class="num" id="o-ver">Version …</p>
       <div class="actions"><button class="btn" id="o-update">Check for update</button><button class="btn" id="o-credits">Sources</button></div>
       <p><a href="./test/">Open the phone test</a></p></div>`;
   $('#o-guess').onchange = (e) => { S.guess = e.target.checked; save(); hud(); };
+  $('#o-home').onclick = async () => { const ok = await setHome(); tab('you'); if (ok) toast('Home saved on this phone.'); };
+  if (S.home) $('#o-nohome').onclick = async () => { await changeHome(null); pageYou(); toast('Home deleted.'); };
   $('#o-export').onclick = backup;
   $('#o-import').onclick = () => $('#o-file').click();
   $('#o-file').onchange = restore;
@@ -285,6 +367,7 @@ function layers() {
 
 // ---------- shell ----------
 function tab(id) {
+  if (aiming) aiming.done(null, true); // left through a tab: just stop
   closeSheet();
   TABS.forEach(([t]) => { $(`#v-${t}`).hidden = t !== id; $(`#t-${t}`).toggleAttribute('aria-current', false); });
   $(`#t-${id}`).setAttribute('aria-current', 'page');
@@ -297,10 +380,11 @@ async function boot() {
   $('#b-layers').innerHTML = icon('layers'); $('#b-locate').innerHTML = icon('locate');
   $('#b-walk').innerHTML = `${icon('walk')}<span>Start walk</span>`; $('#b-gpx').innerHTML = `${icon('upload')}<span>Import GPX</span>`;
   await db.open(); await db.loadState(); await loadData();
-  M.initMain('map', (p) => { const n = districtAt(p); if (n) { if (here && districtAt(here) === n && S.guess && !seen.has(n)) return hudTap(); district(n); } });
+  M.initMain('map', (p) => { if (aiming) return M.main.easeTo({ center: p, duration: 300 }); const n = districtAt(p); if (n) { if (here && districtAt(here) === n && S.guess && !seen.has(n)) return hudTap(); district(n); } });
   TABS.forEach(([id]) => ($(`#t-${id}`).onclick = () => tab(id)));
   $('#hud').onclick = hudTap; $('#b-locate').onclick = locate; $('#b-layers').onclick = layers;
-  $('#b-walk').onclick = startWalk; $('#b-gpx').onclick = () => (guide ? setGuide(null) : $('#gpx').click()); $('#gpx').onchange = gpx;
+  $('#b-walk').onclick = () => { if (!aiming) return startWalk(); const c = M.main.getCenter(); aiming.done(five([c.lng, c.lat])); };
+  $('#b-gpx').onclick = () => (aiming ? aiming.done(null) : guide ? setGuide(null) : $('#gpx').click()); $('#gpx').onchange = gpx;
   W.bindWalk(); hud(); tab('map'); refreshMap();
   navigator.storage?.persist?.();
   const r = await W.recover(); if (r) summary(r, 'Unfinished walk saved');

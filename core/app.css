@@ -80,6 +80,15 @@ a { color: var(--text); text-underline-offset: 4px; }
 .mark.stop.memorial span { width: 32px; height: 32px; background: #3A5368; border-radius: 4px; }
 .flag { background: #002D4F; color: #FFFFFF; font: 600 12px/16px 'Open Sans', Arial, sans-serif; padding: 4px 8px; border-radius: 8px; }
 
+/* Choosing a point: the cross marks the middle of the map */
+#aim { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; }
+#aim span { width: 48px; height: 48px; border: 3px solid #002D4F; border-radius: 50%; position: relative; }
+#aim span::before, #aim span::after { content: ''; position: absolute; background: #002D4F; }
+#aim span, #aim span::before, #aim span::after { outline: 2px solid #FFFFFF; }
+#aim span::before { left: 19px; top: -12px; width: 4px; height: 66px; }
+#aim span::after { top: 19px; left: -12px; height: 4px; width: 66px; }
+.aiming .mark { pointer-events: none; }
+
 /* Sheet */
 #sheet { position: fixed; inset: auto 0 var(--bar); z-index: 20; max-height: 60%; max-width: 600px; margin-inline: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px 20px; background: var(--canvas); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; }
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
@@ -114,7 +123,6 @@ input[type=checkbox]:checked::before { left: 27px; background: var(--text); }
 #unlock { appearance: none; width: 100%; height: 56px; margin: 8px 0 16px; background: none; }
 #unlock::-webkit-slider-runnable-track { height: 56px; border-radius: 12px; background: #002D4F; border: 1px solid #337BB2; }
 #unlock::-webkit-slider-thumb { appearance: none; width: 72px; height: 54px; border-radius: 12px; background: #BDD4EA; }
-#walk .btn { width: 100%; }
 
 /* Practice */
 #drill { position: fixed; inset: 0; z-index: 30; background: var(--canvas); display: flex; flex-direction: column; }

@@ -38,6 +38,8 @@ export function style(dark, blank = false) {
     { id: 'transit', type: 'line', source: 'lines', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': w(9, 1.5, 14, 4) } },
     { id: 'stops', type: 'circle', source: 'stops', minzoom: 11, layout: { visibility: 'none' }, paint: { 'circle-radius': 4, 'circle-color': '#FFFFFF', 'circle-stroke-color': '#002D4F', 'circle-stroke-width': 1.5 } },
     { id: 'walked', type: 'line', source: 'walked', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1B98D5', 'line-width': w(10, 2, 14, 5, 17, 10) } },
+    { id: 'route-e', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#002D4F' : '#FFFFFF', 'line-width': 9 } },
+    { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': dark ? '#FFFFFF' : '#002D4F', 'line-width': 4 } },
     omt('streets-t', 'symbol', 'transportation_name', { minzoom: 13, layout: { ...label(12), 'symbol-placement': 'line' }, paint: ink }),
     omt('place-t', 'symbol', 'place', { minzoom: 10, maxzoom: 15, filter: cls('suburb', 'quarter'), layout: { ...label(12), visibility: 'none' }, paint: ink }),
     { id: 'hoods-t', type: 'symbol', source: 'hoods', minzoom: 11, layout: { ...label(13, 'Noto Sans Bold'), visibility: 'none' }, paint: ink },
@@ -53,7 +55,7 @@ export function style(dark, blank = false) {
     sources: {
       omt: { type: 'vector', url: TILEJSON },
       districts: { ...geo(d.districts), attribution: 'Boundaries: City of Munich' },
-      hoods: geo(points), lines: geo(d.lines), stops: geo(d.stops), walked: geo(EMPTY), me: geo(EMPTY), answer: geo(EMPTY),
+      hoods: geo(points), lines: geo(d.lines), stops: geo(d.stops), walked: geo(EMPTY), route: geo(EMPTY), me: geo(EMPTY), answer: geo(EMPTY),
     },
     layers,
   };
@@ -79,7 +81,7 @@ export function initMain(el, onTap) {
   canvas = document.createElement('canvas');
   canvas.className = 'fog';
   main.getCanvasContainer().append(canvas); // above the map, below the place markers
-  main.on('style.load', () => { applyLayers(); setWalked(walked); setMe(me); });
+  main.on('style.load', () => { applyLayers(); setWalked(walked); setRoute(route); setMe(me); });
   main.on('render', fog);
   const near = () => main.getContainer().classList.toggle('near', main.getZoom() >= 12.3);
   main.on('zoom', near); near();
@@ -103,6 +105,11 @@ export function setMe(p) {
 export function setWalked(lines) {
   walked = lines;
   main.getSource('walked')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } });
+}
+let route = null;
+export function setRoute(line) {
+  route = line || null;
+  main.getSource('route')?.setData(route ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } } : EMPTY);
 }
 // inner: free space on each side, so sheets and bars never cover the district
 export const show = (n, inner) => main.fitBounds(bounds(D().byN[n].geometry), { padding: inner, duration: 600 });
@@ -133,7 +140,9 @@ function fog() {
 
 // Place markers. A guided walk shows only its own stops, numbered in order.
 let marks = [];
+const closed = (w) => w.start[0] === w.end[0] && w.start[1] === w.end[1];
 export function drawPlaces(onTap, walk) {
+  setRoute(walk?.line);
   marks.forEach((m) => m.remove());
   const list = walk ? walk.stops.map((id) => D().placeById[id]) : S.places ? D().places : [];
   marks = list.map((p, i) => {
@@ -145,12 +154,12 @@ export function drawPlaces(onTap, walk) {
     return new maplibregl.Marker({ element: el }).setLngLat(p.c).addTo(main);
   });
   if (walk) for (const [t, c] of [['Start', walk.start], ['End', walk.end]]) {
-    if (t === 'End' && walk.from === walk.to) continue;
-    marks.push(new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'flag', textContent: walk.from === walk.to ? 'Start and end' : t }), anchor: 'bottom' }).setLngLat(c).addTo(main));
+    if (t === 'End' && closed(walk)) continue;
+    marks.push(new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'flag', textContent: closed(walk) ? 'Start and end' : t }), anchor: 'bottom' }).setLngLat(c).addTo(main));
   }
 }
 export function showWalk(w, inner) {
-  const pts = [w.start, w.end, ...w.stops.map((s) => D().placeById[s].c)];
+  const pts = [w.start, w.end, ...w.stops.map((s) => D().placeById[s].c), ...(w.line || [])];
   const x = pts.map((p) => p[0]), y = pts.map((p) => p[1]);
   main.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: inner, maxZoom: 16, duration: 600 });
 }
