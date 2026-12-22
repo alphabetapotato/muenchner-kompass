@@ -16,7 +16,7 @@ const P = (n) => D().byN[n].properties;
 let guide = null; // the guided walk shown on the map
 let aiming = null; // set while a point is chosen on the map
 const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const source = (k, p) => { const [t, u] = D().sources[k]; return `<p class="src"><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>, p. ${p}</p>`; };
+const source = (k, p) => { const [t, u] = D().sources[k]; return `<p class="src"><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>${p ? `, p. ${p}` : ''}</p>`; };
 const level = (xp) => Math.floor(Math.sqrt(xp / 100)) + 1;
 
 async function walkedStreets() {
@@ -220,7 +220,7 @@ async function changeHome(p) { // distances of walks that use home are worked ou
 function pageWalks() {
   const weeks = {};
   D().walks.map(shape).forEach((w) => (weeks[w.week] ||= []).push(w));
-  $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories, for Weeks 1, 4, 5 and 6. The others follow.</p>` + Object.entries(weeks).map(([k, ws]) => `<div class="stack"><div class="week meta"><span>Week ${k} · ${esc(P(ws[0].n).short)}</span><span class="num">${ws.filter((w) => S.done[w.id]).length}/${ws.length}</span></div>
+  $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories, for Weeks 1 to 6. The others follow.</p>` + Object.entries(weeks).map(([k, ws]) => `<div class="stack"><div class="week meta"><span>Week ${k} · ${[...new Set(ws.map((w) => esc(P(w.n).short)))].join(', ')}</span><span class="num">${ws.filter((w) => S.done[w.id]).length}/${ws.length}</span></div>
     ${ws.map((w) => `<button class="tile" data-w="${w.id}"><span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`).join('')}</div>`).join('');
   $('#v-walks').querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => guided(b.dataset.w)));
 }
