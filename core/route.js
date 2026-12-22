@@ -160,7 +160,7 @@ async function corridor(pts) { // every tile within 400 m of a straight line bet
   return (await Promise.all([...want.values()].map(([x, y]) => waysInTile(x, y)))).flat();
 }
 
-// pts: start, stops…, end. Returns { order, line, metres, streets }, or a straight-line estimate without map data.
+// pts: start, stops…, end. gates: where the way comes closest to each point. Returns { order, line, metres, gates, streets }, or a straight-line estimate without map data.
 export async function plan(pts, free) {
   const n = pts.length - 2;
   try {
@@ -185,7 +185,7 @@ export async function plan(pts, free) {
     }
     const far = new Map(); // metres walked along each street, in walking order
     for (const s of m.streets()) far.set(s.name, (far.get(s.name) || 0) + s.lines.reduce((t, l) => t + l.slice(1).reduce((u, p, i) => u + dist(l[i], p), 0), 0));
-    return { order, line, metres, streets: [...far.keys()], main: [...far].filter(([, v]) => v >= 200).map(([k]) => k) };
+    return { order, line, metres, gates: at.map((x) => ll(net.nodes[x].p)), streets: [...far.keys()], main: [...far].filter(([, v]) => v >= 200).map(([k]) => k) };
   } catch (e) {
     console.info('Route estimate only:', e.message);
     const d = (i, j) => dist(pts[i], pts[j]), order = free ? bestOrder(n, d) : [...Array(n).keys()].map((i) => i + 1);

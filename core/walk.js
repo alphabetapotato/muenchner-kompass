@@ -8,8 +8,8 @@ import { $, km } from './ui.js';
 
 const cell = ([x, y]) => `${Math.round(x * 6700)},${Math.round(y * 10000)}`; // about 11 m
 
-// Places within 45 m of any point of the track.
-export const placesNear = (p) => D().places.filter((x) => dist(p, x.c) <= 45).map((x) => x.id);
+// Places within 45 m. On a guided walk the nearest point of the way counts too, because large buildings and parks have their middle far from the street.
+export const placesNear = (p, gates) => D().places.filter((x) => dist(p, x.c) <= 45 || (gates?.[x.id] && dist(p, gates[x.id]) <= 30)).map((x) => x.id);
 
 // Stores the result and returns what was new. Memorials are never counted, listed or rewarded.
 export async function record({ matcher, distance, start, end, source, near = [] }) {
@@ -86,7 +86,7 @@ function draw() {
   const g = w.guide, i = g ? g.stops.findIndex((id) => !w.near.has(id)) : -1;
   $('#wnext').hidden = !g;
   if (g) {
-    const to = i < 0 ? { de: g.to, c: g.end } : D().placeById[g.stops[i]];
+    const id = g.stops[i], to = i < 0 ? { de: g.to, c: g.end } : { de: D().placeById[id].de, c: g.gates?.[id] || D().placeById[id].c };
     $('#wn').textContent = `${i < 0 ? 'End' : `${i + 1}/${g.stops.length}`} · ${to.de}`;
     $('#wdir').textContent = w.p ? `${km(dist(w.p, to.c))} ${wind(w.p, to.c)}` : '…';
   }
@@ -107,7 +107,7 @@ export async function start(onDone, onMove, guide = null, onMap) {
     w.error = ''; w.acc = Math.round(c.accuracy);
     if (c.accuracy > MAX_ACC) return draw();
     onMove(p); w.p = p;
-    for (const id of placesNear(p)) {
+    for (const id of placesNear(p, w.guide?.gates)) {
       if (!w.near.has(id) && !D().placeById[id].memorial) navigator.vibrate?.(200);
       w.near.add(id); w.at = id;
     }

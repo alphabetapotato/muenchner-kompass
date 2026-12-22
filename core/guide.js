@@ -1,0 +1,54 @@
+// How to use the app. Button names must match the ones on screen.
+export const GUIDE = [
+  ['Start here', `<ol><li>Open <b>Districts</b> and choose <b>Milbertshofen-Am Hart</b>.</li>
+    <li>Read the short facts, then tap <b>Learn this district</b>.</li>
+    <li>Tap <b>Save offline</b>, so the map and the photos also work without a connection.</li>
+    <li>Open <b>Practice</b> and place the district on a map without names.</li>
+    <li>Open <b>Walks</b> and choose a walk for the next dry evening.</li></ol>
+    <p>One district is enough to start. The plan adds at most four a week. The eight districts with a star are <b>Must-see</b> and come first. Then follow <b>Good to know</b> and <b>Later</b>.</p>`],
+  ['Choose a walk and start at home', `<ol><li>Open <b>Walks</b> and tap a walk.</li>
+    <li>Tap the first tile, marked <b>Start · Change</b>.</li>
+    <li>Tap <b>Set my home</b>. Move the map until the cross is on your building. Then tap <b>Save as home</b>.</li>
+    <li>If you like, change the end too. <b>Back to the start</b> makes it a round trip.</li>
+    <li>Check the line on the map, the distance and the time.</li></ol>
+    <p>The stops are put in the shortest order. The line is a suggestion: follow the signs and crossings you find. Your home stays on this phone.</p>`],
+  ['During a walk', `<ol><li>Tap <b>Start this walk</b> outdoors and allow location. For a walk without a route, use <b>Start walk</b> on the map.</li>
+    <li>Wait until it says <b>GPS</b> with 25 m or less.</li>
+    <li>Put the phone in your pocket. The screen turns black but stays on, and touches do nothing.</li>
+    <li>The phone vibrates at each stop and shows its story. At a memorial it stays silent.</li>
+    <li>To see the map, slide the bar to the right, then tap <b>Show map</b>. <b>Back to walk</b> brings you back.</li>
+    <li>To finish, slide the bar to the right, then tap <b>End walk</b>.</li></ol>
+    <p>Do not close the app or press the power button. The walk stops counting while the screen is off.</p>`],
+  ['Read the map', `<ul><li><b>Grey veil:</b> streets you have not walked yet. It clears along every street you walk.</li>
+    <li><b>Light blue line:</b> streets you have walked.</li>
+    <li><b>Blue circle:</b> a place with a story. It is filled in once you have been there.</li>
+    <li><b>Grey square:</b> a memorial. Memorials give no points and are never asked in practice.</li>
+    <li><b>Dashed line:</b> a district boundary.</li></ul>
+    <p>Zoom in to see the places. The layers button at the bottom right switches trains, names, places, the veil and the dark map on or off. Tap the bar at the top to find yourself, then guess which district you are in.</p>`],
+  ['Practise', `<p>Practise for up to 3 minutes a day. The app asks only about districts you are learning and places you have visited or saved.</p>
+    <ul><li><b>Start practice:</b> tap where a district or neighbourhood is, or retell a story. Then judge yourself honestly.</li>
+    <li><b>Which place is this?</b> Name the place in the photo.</li>
+    <li><b>Point to it:</b> outdoors, hold the phone flat like a compass and point its top at the place.</li>
+    <li><b>Which is further north?</b> Choose first, then look at the map.</li>
+    <li><b>Describe the way:</b> say the route out loud, then compare.</li></ul>
+    <p>Correct answers come back after 1, 3, 7 and 21 days. Mistakes come back tomorrow.</p>`],
+  ['Your week', `<ul><li><b>Two or three short sessions:</b> open Practice, for example on the train.</li>
+    <li><b>One short walk after dark:</b> look for the tags After dark, Short and Winter.</li>
+    <li><b>One longer walk at the weekend:</b> look for Daylight.</li>
+    <li><b>Before each walk:</b> say out loud which way is north.</li></ul>
+    <p>If you miss a week, carry on where you stopped. Nothing is lost.</p>`],
+  ['Import a recorded walk', `<ol><li>Record a walk with any app that can export GPX.</li>
+    <li>On the map, tap <b>Import GPX</b> and choose the file.</li></ol>
+    <p>The app counts only the parts you walked. Anything faster than 15 km/h, such as a train ride, is left out. If a guided walk is open, tap <b>Close walk</b> first.</p>`],
+  ['Backup and updates', `<ul><li><b>Save a backup:</b> open You and tap <b>Save</b> under Backup. Do this after every few walks.</li>
+    <li><b>New phone:</b> install the app there, then tap <b>Restore</b> and choose the backup file.</li>
+    <li><b>Update:</b> tap <b>Update now</b> when it appears, or <b>Check for update</b> under You.</li></ul>
+    <p>Your progress exists only on this phone. If you delete the app or its data in Chrome, only a backup brings it back. The file shows your walks and your home, so keep it private.</p>`],
+  ['If something does not work', `<ul><li><b>No location:</b> in Chrome, open the site settings for this app and allow location. Then try outdoors.</li>
+    <li><b>GPS too inaccurate:</b> wait a minute away from high buildings.</li>
+    <li><b>Compass is wrong:</b> move the phone in a figure of eight, away from cars and metal.</li>
+    <li><b>No photos:</b> they load once from the internet. Tap Save offline in a district before you go.</li>
+    <li><b>No route line:</b> the street map is missing. Go online once and open the walk again.</li>
+    <li><b>The walk was cut off:</b> open the app again. It saves what was recorded.</li>
+    <li><b>A street is missing:</b> a street counts after about 40 m along it.</li></ul>`],
+];

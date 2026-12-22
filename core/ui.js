@@ -13,6 +13,7 @@ export function sheet({ meta = '', title, body = '', actions = [], close }) {
     <button class="btn square" data-close aria-label="Close">${icon('close')}</button></div>
     <div class="sheet-body">${body}</div>
     ${actions.length ? `<div class="actions">${actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : ''}" data-a="${i}">${a.icon ? icon(a.icon) : ''}<span>${a.label}</span></button>`).join('')}</div>` : ''}`;
+  el.classList.toggle('tall', body.includes('<figure')); // a photo needs room above the text
   el.hidden = false;
   onClose = close;
   $('[data-close]', el).onclick = closeSheet;

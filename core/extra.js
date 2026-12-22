@@ -1,9 +1,10 @@
-// Three free drills: point to it, further north, and describe the way.
+// Four free drills: name the photo, point to it, further north, and describe the way.
 import { S, save } from './store.js';
 import { D, dist, bearing, wind, snap, districtAt } from './geo.js';
 import { newMap } from './map.js';
 import { plan } from './route.js';
 import { today } from './learn.js';
+import { url, credit, inQuiz } from './pics.js';
 import { $, esc, km } from './ui.js';
 import { icon } from './icons.js';
 
@@ -15,6 +16,7 @@ export function isarFrom(p) {
   return b.at;
 }
 export const DRILLS = [
+  ['photo', 'Which place is this?', 'Anywhere · 6 photos', 'image'],
   ['point', 'Point to it', 'Outdoors · uses the compass', 'locate'],
   ['north', 'Which is further north?', 'Anywhere · 1 minute', 'map'],
   ['way', 'Describe the way', 'Anywhere · say it out loud', 'walk'],
@@ -30,12 +32,13 @@ function known() {
   return {
     stops, ns,
     districts: ns.map((n) => ({ name: `${D().byN[n].properties.short} (centre)`, c: D().byN[n].properties.c })),
-    places: D().places.filter((p) => !p.memorial && (S.visited[p.id] || ns.includes(p.n))).map((p) => ({ name: p.de, c: p.c })),
+    places: D().places.filter((p) => !p.memorial && (S.visited[p.id] || ns.includes(p.n))).map((p) => ({ id: p.id, name: p.de, c: p.c })),
   };
 }
 
-function shell(kind, middle) {
+function shell(kind, middle, cls = '') {
   const box = $('#drill');
+  box.className = cls;
   box.hidden = false; $('#toast').hidden = true;
   box.innerHTML = `<header class="drill-head"><div><p class="meta num" id="dq"></p><h2 id="dt"></h2></div>
     <button class="btn square" id="dx" aria-label="Stop practice">${icon('close')}</button></header>
@@ -69,6 +72,29 @@ async function rounds(id, ui, n, one) {
   } catch (e) { if (e !== QUIT) { ui.close(); throw e; } }
   ui.close();
   return finish(id, right, asked);
+}
+
+// ---------- which place is this? ----------
+const loaded = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(true); i.onerror = () => ok(false); i.src = src; });
+async function photo() {
+  const ui = shell('Photos', '<div id="shot"></div>', 'photo'), all = D().places.filter((p) => !p.memorial);
+  try {
+    ui.head(0, 6, 'Loading photos…');
+    const mine = shuffle(known().places.filter((p) => inQuiz(p.id))), more = shuffle(all.filter((p) => [11, 1].includes(p.n) && inQuiz(p.id) && !mine.some((m) => m.id === p.id)));
+    const list = [];
+    let lost = 0;
+    for (const p of [...mine, ...more]) { if (list.length === 6 || lost === 6) break; (await ui.until(loaded(url(p.id, 960)))) ? list.push(D().placeById[p.id]) : lost++; }
+    if (list.length < 3) throw new Error('No photos on this phone yet. Go online and try again.');
+    return await rounds('photo', ui, list.length, async (i, n) => {
+      const p = list[i], near = all.filter((x) => x.id !== p.id && D().byN[p.n].properties.near.concat(p.n).includes(x.n));
+      ui.head(i, n, 'Which place is this?');
+      $('#shot').innerHTML = `<img src="${url(p.id, 960)}" alt="Photo of the place in question" crossorigin="anonymous">`;
+      ui.say('');
+      const said = await ui.ask(...shuffle([p, ...shuffle(near).slice(0, 2)]).map((x) => [x.de, x.id]));
+      ui.say(`<b>${said === p.id ? 'Correct.' : `This is ${esc(p.de)}.`}</b> ${esc(p.where)}. ${esc(p.story)}<br><span class="src">${credit(p.id)}</span>`);
+      return said === p.id;
+    });
+  } catch (e) { ui.close(); if (e === QUIT) return finish('photo', 0, 0); throw e; }
 }
 
 // ---------- point to it ----------
@@ -185,4 +211,4 @@ async function way() {
   });
   m.map.remove(); return r;
 }
-export const play = { point, north, way };
+export const play = { photo, point, north, way };

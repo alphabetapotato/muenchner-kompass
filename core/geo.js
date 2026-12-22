@@ -62,8 +62,8 @@ export const lngLatOf = (x, y, z) => {
 
 let data = null;
 export async function loadData() {
-  const [d, t, p] = await Promise.all(['districts', 'transit', 'places'].map((f) => fetch(`./core/${f}.json`).then((r) => r.json())));
-  data = { districts: d.districts, hoods: d.hoods, lines: t.lines, stops: t.stops, ...p };
+  const [d, t, p, i] = await Promise.all(['districts', 'transit', 'places', 'pics'].map((f) => fetch(`./core/${f}.json`).then((r) => r.json())));
+  data = { districts: d.districts, hoods: d.hoods, lines: t.lines, stops: t.stops, ...p, ...i };
   data.placeById = Object.fromEntries(p.places.map((x) => [x.id, x]));
   data.walkById = Object.fromEntries(p.walks.map((x) => [x.id, x]));
   data.byN = Object.fromEntries(d.districts.features.map((f) => [f.properties.n, f]));
