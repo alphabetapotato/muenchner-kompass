@@ -5,18 +5,21 @@ import { dist, wind, D } from './geo.js';
 import { Matcher, walkedParts, lengthOf, parseGpx, MAX_ACC, MAX_SPEED } from './match.js';
 import { unlock, learnStory } from './learn.js';
 import { $, km } from './ui.js';
+import { kindl } from './kindl.js';
 
 const cell = ([x, y]) => `${Math.round(x * 6700)},${Math.round(y * 10000)}`; // about 11 m
 
-// Places within 45 m. On a guided walk the nearest point of the way counts too, because large buildings and parks have their middle far from the street.
-export const placesNear = (p, gates) => D().places.filter((x) => dist(p, x.c) <= 45 || (gates?.[x.id] && dist(p, gates[x.id]) <= 30)).map((x) => x.id);
+// Places within 45 m, or inside the radius of a lake or park. The smallest area comes last, so its story is shown. On a guided walk the nearest point of the way counts too, because large buildings and parks have their middle far from the street.
+export const placesNear = (p, gates) => D().places.filter((x) => dist(p, x.c) <= (x.r || 45) || (gates?.[x.id] && dist(p, gates[x.id]) <= 30)).sort((a, b) => (b.r || 45) - (a.r || 45)).map((x) => x.id);
 
 // Stores the result and returns what was new. Memorials are never counted, listed or rewarded.
+export const counts = (w) => w.stops.some((id) => !D().placeById[id].memorial);
 export async function record({ matcher, distance, start, end, source, near = [] }) {
-  const met = [...new Set(near)].filter((id) => !D().placeById[id].memorial);
+  const met = [...new Set(near)].filter((id) => D().placeById[id] && !D().placeById[id].memorial);
   const places = met.filter((id) => !S.visited[id]);
   for (const id of places) { S.visited[id] = start; await learnStory(id); }
-  const guided = D().walks.filter((w) => !S.done[w.id] && w.stops.every((id) => D().placeById[id].memorial || met.includes(id)));
+  // A walk that leads only to memorials is never counted as done.
+  const guided = D().walks.filter((w) => !S.done[w.id] && counts(w) && w.stops.every((id) => D().placeById[id].memorial || met.includes(id)));
   guided.forEach((w) => (S.done[w.id] = start));
   const found = matcher.streets(), fresh = [];
   for (const s of found) {
@@ -86,8 +89,9 @@ function draw() {
   const g = w.guide, i = g ? g.stops.findIndex((id) => !w.near.has(id)) : -1;
   $('#wnext').hidden = !g;
   if (g) {
-    const id = g.stops[i], to = i < 0 ? { de: g.to, c: g.end } : { de: D().placeById[id].de, c: g.gates?.[id] || D().placeById[id].c };
+    const id = g.stops[i], q = i < 0 ? null : D().placeById[id], clue = q && S.clues && !q.memorial, to = i < 0 ? { de: g.to, c: g.end } : { de: clue ? `“${q.en}”` : q.de, c: g.gates?.[id] || D().placeById[id].c };
     $('#wn').textContent = `${i < 0 ? 'End' : `${i + 1}/${g.stops.length}`} · ${to.de}`;
+    $('#wnl').textContent = clue ? 'The Kindl’s clue' : 'Next stop'; $('#wkindl').innerHTML = clue ? kindl('small') : '';
     $('#wdir').textContent = w.p ? `${km(dist(w.p, to.c))} ${wind(w.p, to.c)}` : '…';
   }
   const at = w.at && D().placeById[w.at];

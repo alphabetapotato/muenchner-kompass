@@ -179,3 +179,44 @@ details ol, details ul { padding-left: 24px; display: flex; flex-direction: colu
 .pin { width: 24px; height: 24px; border-radius: 50%; background: var(--canvas); border: 4px solid var(--text); }
 
 @media (prefers-reduced-motion: no-preference) { .btn, .tile { transition: transform 60ms; } }
+
+/* Münchner Kindl: our own flat drawing */
+.kindl { width: 72px; height: 90px; flex: none; }
+.kindl.small { width: 40px; height: 50px; }
+.kindl .robe { fill: #001B30; stroke: #BDD4EA; stroke-width: 1.5; stroke-linejoin: round; }
+.kindl .trim { fill: #BDD4EA; }
+.kindl .skin { fill: #F3D9C4; }
+.kindl .ink { fill: #001B30; }
+.kindl .line { fill: none; stroke: #001B30; stroke-width: 1.8; stroke-linecap: round; }
+.kindl-row { display: flex; align-items: center; gap: 16px; }
+.kindl-row > :last-child { flex: 1; min-width: 0; }
+label.card.row { padding: 12px 16px; flex: none; }
+.yes { display: flex; gap: 8px; }
+label.card.row > span { flex: 1; }
+#wkindl:empty { display: none; }
+#wnext { align-items: center !important; }
+
+/* The week: filled days, no penalty */
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.days span { height: 32px; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--soft); }
+.days .now { border: 2px solid var(--text); color: var(--text); }
+.days .on { background: var(--good); color: var(--text); }
+.days .i { width: 16px; height: 16px; }
+
+/* Switch and filters */
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg button, .chip { font: 600 16px/24px 'Open Sans', Arial, sans-serif; color: var(--soft); background: none; border: 0; border-radius: 8px; min-height: 48px; padding: 8px; cursor: pointer; }
+.seg [aria-pressed=true] { background: var(--button); color: var(--text); }
+.page > .chips { display: flex; gap: 8px; overflow-x: auto; width: calc(100% + 40px); max-width: none; margin-inline: -20px; padding: 3px 20px; scrollbar-width: none; }
+.chip { flex: none; border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; }
+.chip[aria-pressed=true] { background: var(--button); color: var(--text); border-color: var(--text); }
+.shot.none { display: grid; place-items: center; }
+.tile.pic > span.shot { padding: 0; }
+
+/* Lakes and parks on the map */
+.mark.lake span { border-color: #1B98D5; }
+.mark.park span { border-color: #3A7F53; }
+.mark.lake.seen span { background: #1B98D5; border-color: #FFFFFF; }
+.mark.park.seen span { background: #3A7F53; border-color: #FFFFFF; }
+.mark.stop.lake span { background: #1B98D5; border-color: #FFFFFF; }
+.mark.stop.park span { background: #3A7F53; border-color: #FFFFFF; }

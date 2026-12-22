@@ -68,7 +68,26 @@ export async function loadData() {
   data.walkById = Object.fromEntries(p.walks.map((x) => [x.id, x]));
   data.byN = Object.fromEntries(d.districts.features.map((f) => [f.properties.n, f]));
   data.hoodById = Object.fromEntries(d.hoods.features.map((f) => [f.id, f]));
+  data.got = new Set(); // packs of "Later" districts that are on this phone
   return data;
+}
+// Places and walks of "Later" districts come only when asked for. They are kept in their own cache, so they survive updates.
+export async function getPack(n) {
+  if (!data.packs[n] || data.got.has(n)) return;
+  const url = new URL(`./core/packs/${n}.json`, location.href).href, box = await caches.open('mkpacks-1');
+  let r = await box.match(url);
+  if (!r) { r = await fetch(url); if (!r.ok) throw new Error('Not found'); await box.put(url, r.clone()); }
+  const p = await r.json();
+  if (data.got.has(n)) return;
+  data.got.add(n);
+  data.places.push(...p.places); p.places.forEach((x) => (data.placeById[x.id] = x));
+  data.walks.push(...p.walks); p.walks.forEach((x) => (data.walkById[x.id] = x));
+  Object.assign(data.pics, p.pics);
+}
+export const missing = (n) => !!data.packs[n] && !data.got.has(n);
+export function station(p) { // nearest U-Bahn or S-Bahn stop, in a straight line
+  const best = data.stops.features.reduce((b, f) => { const d = dist(p, f.geometry.coordinates); return d < b.d ? { d, f } : b; }, { d: Infinity });
+  return { name: best.f.properties.name, lines: best.f.properties.lines, d: best.d };
 }
 export const D = () => data;
 let lastHit = null;

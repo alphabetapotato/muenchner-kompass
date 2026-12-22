@@ -25,8 +25,9 @@ export async function learnStory(id) {
   await db.put('cards', `s${id}`, { step: 0, due: today(1), ok: 0, bad: 0 });
   return true;
 }
-export const due = async () => (await db.all('cards')).filter(([, c]) => c.due <= today()).sort((a, b) => a[1].due.localeCompare(b[1].due));
-export const nextDue = async () => (await db.all('cards')).map(([, c]) => c.due).sort()[0];
+const usable = async () => (await db.all('cards')).filter(([id]) => id[0] !== 's' || D().placeById[id.slice(1)]); // a story waits while its district is not on this phone
+export const due = async () => (await usable()).filter(([, c]) => c.due <= today()).sort((a, b) => a[1].due.localeCompare(b[1].due));
+export const nextDue = async () => (await usable()).map(([, c]) => c.due).sort()[0];
 
 const target = (id) => {
   if (id[0] === 's') { const p = D().placeById[id.slice(1)]; return { story: p, name: p.de }; }

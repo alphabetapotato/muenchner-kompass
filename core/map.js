@@ -147,7 +147,7 @@ export function drawPlaces(onTap, walk) {
   const list = walk ? walk.stops.map((id) => D().placeById[id]) : S.places ? D().places : [];
   marks = list.map((p, i) => {
     const el = document.createElement('button');
-    el.className = `mark${p.memorial ? ' memorial' : S.visited[p.id] ? ' seen' : ''}${walk ? ' stop' : ''}`;
+    el.className = `mark${p.memorial ? ' memorial' : `${p.kind ? ` ${p.kind}` : ''}${S.visited[p.id] ? ' seen' : ''}`}${walk ? ' stop' : ''}`;
     el.setAttribute('aria-label', p.de);
     el.innerHTML = `<span>${walk ? i + 1 : ''}</span>`;
     el.addEventListener('click', (e) => { e.stopPropagation(); onTap(p.id); });

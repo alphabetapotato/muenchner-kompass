@@ -1,12 +1,13 @@
 import * as db from './store.js';
 import { S, save } from './store.js';
-import { loadData, D, districtAt, dist } from './geo.js';
+import { loadData, D, districtAt, dist, getPack, missing, station } from './geo.js';
 import * as M from './map.js';
 import * as W from './walk.js';
 import { plan } from './route.js';
 import { DRILLS, play } from './extra.js';
 import { GUIDE } from './guide.js';
-import { thumb, hero, img, has, cover, savePics } from './pics.js';
+import { thumb, hero, img, has, cover, savePics, url } from './pics.js';
+import { kindl, question, answer, active, week, HUNT, found } from './kindl.js';
 import { saveDistrict } from './tiles.js';
 import { unlock, learnStory, due, nextDue, drill, today } from './learn.js';
 import { $, esc, km, plural, sheet, closeSheet, toast } from './ui.js';
@@ -87,6 +88,7 @@ async function district(n) {
       ${fact('Next to', p.near.map((k) => esc(P(k).short)).join(', '))}
       ${fact('Neighbourhoods', p.hoods.slice(0, 12).map(esc).join(', '))}
       ${fact('U-Bahn and S-Bahn', p.rail.map(([s, l]) => `${esc(s)} <span class="meta">${esc(l.replaceAll(',', ' '))}</span>`).join(', ') || 'No station inside the district')}
+      ${missing(n) ? packCard(n) : ''}
       ${placeTiles(n)}
       <p><a href="https://stadt.muenchen.de/infos/kulturgeschichtspfade.html" target="_blank" rel="noopener">City history walks (in German)</a></p>
       <p><a href="https://map.erinnerungszeichen.de" target="_blank" rel="noopener">Map of memorials to victims of the Nazi regime</a></p>`,
@@ -98,29 +100,48 @@ async function district(n) {
     ],
     close: () => M.highlight(null),
   });
-  bindPlaces();
+  bindPlaces(); bindGet((k) => district(k));
   M.show(n, { top: 128, bottom: $('#sheet').offsetHeight + 16, left: 24, right: 24 });
 }
 async function ask(n) {
   const p = P(n);
   await share(`I am learning Munich on foot. Tell me about District ${n}, ${p.name}.\nIt borders ${p.near.map((k) => P(k).name).join(', ')}.\nPlease give me: how to recognise it on the street, its main roads, and one true story with a source link. Keep the German names. Say clearly when something is uncertain.`);
 }
+// ---------- districts that come on request ----------
+const packText = (n) => { const p = D().packs[n]; return [plural(p.places.length, 'place'), plural(p.walks.length, 'walk')].filter((t) => t[0] !== '0').join(' and '); };
+const packCard = (n) => `<div class="card stack"><p><b>${packText(n)}</b> are not on your phone yet.</p><p>The download is ${D().packs[n].kb} KB. Photos follow when you open them.</p><div class="actions"><button class="btn" data-get="${n}">${icon('download')}<span>Get this district</span></button></div></div>`;
+const bindGet = (then) => document.querySelectorAll('[data-get]').forEach((b) => (b.onclick = async () => { b.disabled = true; if (await get(+b.dataset.get)) then(+b.dataset.get); else b.disabled = false; }));
+async function get(n) {
+  try { await getPack(n); } catch { toast('Could not load the district. Check your connection.'); return false; }
+  if (!S.packs.includes(n)) { S.packs.push(n); await save(); }
+  M.drawPlaces(place, guide); toast(`${P(n).short} is on your phone now.`);
+  return true;
+}
+// Loads the districts asked for earlier, and any that older progress belongs to.
+async function openPacks() {
+  const used = new Set([...Object.keys(S.visited), ...Object.keys(S.done), ...Object.keys(S.trips), ...(await db.all('cards')).map(([k]) => k.slice(1))]);
+  const need = Object.entries(D().packs).filter(([n, p]) => S.packs.includes(+n) || [...p.places, ...p.walks].some((i) => used.has(i))).map(([n]) => +n);
+  if (need.length !== S.packs.length) { S.packs = need; await save(); }
+  await Promise.all(need.map((n) => getPack(n).catch(() => {})));
+}
 // ---------- places and guided walks ----------
+const KIND = { lake: 'Lake', park: 'Park' };
 const placeTiles = (n) => {
   const all = D().places.filter((p) => p.n === n);
-  const tile = (p) => `<button class="tile" data-p="${p.id}">${thumb(p.id)}<span><b>${esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : esc(p.en)}</span></span>${icon(!p.memorial && S.visited[p.id] ? 'check' : 'next')}</button>`;
+  const tile = (p) => `<button class="tile" data-p="${p.id}">${thumb(p.id)}<span><b>${esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : p.kind ? KIND[p.kind] : esc(p.en)}</span></span>${icon(!p.memorial && S.visited[p.id] ? 'check' : 'next')}</button>`;
   return all.length ? `<div class="stack"><p class="meta">Places and stories</p>${all.map(tile).join('')}</div>` : '';
 };
 const bindPlaces = () => $('#sheet').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => place(b.dataset.p)));
 async function place(id) {
-  const p = D().placeById[id];
+  const p = D().placeById[id], s = p.kind && station(p.c);
   if ($('#v-map').hidden) tab('map');
   const card = await db.get('cards', `s${id}`), been = !p.memorial && S.visited[id];
   sheet({
-    meta: p.memorial ? 'Memorial' : `District ${p.n}${been ? ` · You were here on ${day(been)}` : ''}`,
+    meta: p.memorial ? 'Memorial' : `${p.kind ? `${KIND[p.kind]} · ` : ''}District ${p.n}${been ? ` · You were here on ${day(been)}` : ''}`,
     title: esc(p.de),
-    body: `${hero(id, p.de)}<p><b>${esc(p.en)}</b><br>${esc(p.where)}</p><p>${esc(p.story)}</p>${source(p.src, p.p)}`,
+    body: `${hero(id, p.de)}<p><b>${esc(p.en)}</b><br>${esc(p.where)}</p><p>${esc(p.story)}</p>${source(p.src, p.p)}${s ? `<div><p class="meta">Getting there</p><p>${esc(s.name)} (${esc(s.lines.replaceAll(' ', ', '))}), about ${km(s.d)} in a straight line.</p></div>` : ''}${p.swim ? '<p>Official bathing lake: the city has the water checked in the bathing season.</p>' : ''}`,
     actions: p.memorial ? [] : [
+      id === 'kindl' ? { label: 'Find the Kindl', icon: 'help', run: () => { setTimeout(hunt); } } : null,
       card ? null : { label: 'Remember this story', primary: true, icon: 'check', run: async () => { await learnStory(id); toast('You will be asked about it tomorrow.'); } },
       { label: 'Ask Claude', icon: 'share', run: () => share(`I am standing at ${p.de} (${p.where}) in Munich, District ${p.n}.\nI already know this: ${p.story}\nPlease tell me what to look for here and one more true detail with a source link. Keep the German names. Say clearly when something is uncertain.`) },
     ].filter(Boolean),
@@ -152,7 +173,7 @@ function guided(id) {
   plan([w.start, ...w.stops.map((s) => D().placeById[s].c), w.end], w.own).then(async (r) => {
     if (guide !== w) return; // another walk was opened meanwhile
     const kms = +(r.metres / 1000).toFixed(1);
-    if (r.gates) w.gates = Object.fromEntries(w.stops.map((s, i) => [s, r.gates[i + 1]]).filter(([s, g]) => dist(g, D().placeById[s].c) < 150));
+    if (r.gates) w.gates = Object.fromEntries(w.stops.map((s, i) => [s, r.gates[i + 1]]).filter(([s, g]) => dist(g, D().placeById[s].c) < Math.max(150, D().placeById[s].r || 0)));
     Object.assign(w, { stops: r.order.map((i) => w.stops[i - 1]), line: r.line, streets: r.streets, km: kms, min: minutes(kms, w.stops.length) });
     if (r.line) { S.trips[id] = { ...S.trips[id], km: w.km, min: w.min }; await save(); }
     M.drawPlaces(place, w);
@@ -167,7 +188,8 @@ function walkSheet(w, note) {
     title: esc(w.title),
     body: `<p data-trip="${w.id}">${loop(w) ? `Starts and ends at ${spoken(w.from)}.` : `From ${spoken(w.from)} to ${spoken(w.to)}.`}<br>${w.tags.map(esc).join(' · ')}</p>
       ${note ? `<p>${note}</p>` : ''}
-      <div class="stack">${end('start', w.from)}${w.stops.map((s, i) => { const p = D().placeById[s]; return `<button class="tile" data-p="${s}"><span class="big">${i + 1}</span><span><b>${esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : esc(p.en)}</span></span>${thumb(s)}</button>`; }).join('')}${end('end', w.to)}</div>
+      <div class="stack">${end('start', w.from)}${w.stops.map((s, i) => { const p = D().placeById[s]; const hide = S.clues && !p.memorial; return `<button class="tile" data-p="${s}"><span class="big">${i + 1}</span><span><b>${hide ? `“${esc(p.en)}”` : esc(p.de)}</b><span class="meta">${p.memorial ? 'Memorial' : hide ? 'Clue · tap for the answer' : p.kind ? KIND[p.kind] : esc(p.en)}</span></span>${hide ? `<span class="thumb">${icon('help')}</span>` : thumb(s)}</button>`; }).join('')}${end('end', w.to)}</div>
+      <label class="card row">${kindl('small')}<span><b>Kindl clues</b><br>You see a clue instead of the name of each stop.</span><input type="checkbox" id="o-clues" ${S.clues ? 'checked' : ''}></label>
       <p><b>Your task</b><br>${esc(w.task)}</p>
       ${w.streets?.length ? `<div><p class="meta">Along the way</p><p>${w.streets.map(esc).join(', ')}</p></div>` : ''}
       <p>The line on the map is a suggestion. Follow the signs and crossings you find.</p>`,
@@ -175,6 +197,7 @@ function walkSheet(w, note) {
     close: refit,
   });
   bindPlaces();
+  $('#o-clues').onchange = async (e) => { S.clues = e.target.checked; await save(); const y = $('#sheet .sheet-body').scrollTop; walkSheet(w, note); $('#sheet .sheet-body').scrollTop = y; };
   $('#sheet').querySelectorAll('[data-end]').forEach((b) => (b.onclick = () => endSheet(w.id, b.dataset.end)));
   M.showWalk(w, { top: 128, bottom: $('#sheet').offsetHeight + 24, left: 48, right: 48 });
 }
@@ -223,12 +246,24 @@ async function changeHome(p) { // distances of walks that use home are worked ou
   for (const t of Object.values(S.trips)) if (t.start === 'home' || t.end === 'home') { delete t.km; delete t.min; if (!p) { if (t.start === 'home') delete t.start; if (t.end === 'home') delete t.end; } }
   await save();
 }
+const FILTERS = [['', 'All'], ['new', 'Not done'], ['Short', 'Short'], ['After dark', 'After dark'], ['Daylight', 'Daylight'], ['Winter', 'Winter']];
+let filter = '';
 function pageWalks() {
-  const weeks = {};
-  D().walks.map(shape).forEach((w) => (weeks[w.week] ||= []).push(w));
-  $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories. A star marks the must-see districts. More walks follow.</p>` + Object.entries(weeks).map(([k, ws]) => `<div class="stack"><div class="week meta"><span>Week ${k}</span><span class="num">${ws.filter((w) => S.done[w.id]).length}/${ws.length}</span></div>
-    ${ws.map((w, i) => `${i && ws[i - 1].n === w.n ? '' : `<p class="of">${P(w.n).tier === 1 ? icon('star') : ''}${esc(P(w.n).short)}</p>`}<button class="tile" data-w="${w.id}">${thumb(walkPic(w))}<span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`).join('')}</div>`).join('');
+  const weeks = {}, fits = (w) => (!filter ? true : filter === 'new' ? !S.done[w.id] && W.counts(w) : w.tags.includes(filter));
+  D().walks.map(shape).sort((a, b) => P(a.n).tier - P(b.n).tier || a.n - b.n).forEach((w) => ((weeks[w.week] ||= []).push(w)));
+  const packs = {};
+  Object.keys(D().packs).map(Number).filter((n) => missing(n) && D().packs[n].walks.length).forEach((n) => { (packs[P(n).week] ||= []).push(n); weeks[P(n).week] ||= []; });
+  const tile = (w, i, ws) => `${i && ws[i - 1].n === w.n ? '' : `<p class="of">${P(w.n).tier === 1 ? icon('star') : ''}${esc(P(w.n).short)}</p>`}<button class="tile" data-w="${w.id}">${thumb(walkPic(w))}<span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`;
+  const more = (n) => `<p class="of">${esc(P(n).short)}</p><button class="tile" data-get="${n}">${thumb(cover(n))}<span><b>Get ${plural(D().packs[n].walks.length, 'walk')}</b><span class="meta num">Not on this phone · ${D().packs[n].kb} KB</span></span>${icon('download')}</button>`;
+  const html = Object.entries(weeks).map(([k, all]) => { const ws = all.filter(fits), ps = filter && filter !== 'new' ? [] : packs[k] || []; return ws.length + ps.length ? `<div class="stack"><div class="week meta"><span>Week ${k}</span><span class="num">${all.filter((w) => S.done[w.id]).length}/${all.filter(W.counts).length}</span></div>${ws.map(tile).join('')}${ps.map(more).join('')}</div>` : ''; }).join('');
+  $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories. A star marks the must-see districts.</p>
+    <div class="chips" role="group" aria-label="Show">${FILTERS.map(([v, t]) => `<button class="chip" data-f="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>
+    <button class="tile" id="w-hunt">${kindl('small')}<span><b>Find the Münchner Kindl</b><span class="meta num">Marienplatz · ${S.hunt.length} of ${HUNT.length} found</span></span>${icon(S.hunt.length === HUNT.length ? 'check' : 'next')}</button>
+    ${html || '<p>You have done all of these. Choose another filter.</p>'}`;
+  $('#w-hunt').onclick = () => { tab('map'); setGuide(null); place('kindl').then(() => setTimeout(hunt)); };
+  $('#v-walks').querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { const y = $('.chips').scrollLeft; filter = b.dataset.f; pageWalks(); $('.chips').scrollLeft = y; }));
   $('#v-walks').querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => guided(b.dataset.w)));
+  bindGet(() => { const y = $('#v-walks').scrollTop; pageWalks(); $('#v-walks').scrollTop = y; });
 }
 async function share(text) {
   let copied = false;
@@ -239,6 +274,7 @@ async function share(text) {
 async function offline(n, b) {
   b.disabled = true;
   try {
+    if (missing(n) && !(await get(n))) throw new Error('No connection');
     const show = (f) => ($('span', b).textContent = `${Math.round(f * 100)}%`);
     S.totals[n] = await saveDistrict(n, (f) => show(f * 0.7));
     await savePics(n, (f) => show(0.7 + f * 0.3));
@@ -251,6 +287,7 @@ async function offline(n, b) {
 // ---------- walks ----------
 function summary(r, title = 'Walk saved') {
   if (!r) return toast('Too short to save. Nothing was recorded.');
+  active();
   if (r.guided.length) guide = null;
   setGuide(guide); refreshMap();
   const names = [...new Set(r.fresh.map((s) => s.name))];
@@ -282,13 +319,27 @@ async function gpx(e) {
 }
 
 // ---------- pages ----------
+let nature = false; // the Districts tab shows districts or lakes and parks
+const seg = () => `<div class="seg" role="group" aria-label="Show"><button aria-pressed="${!nature}" data-s="">Districts</button><button aria-pressed="${nature}" data-s="1">Lakes and parks</button></div>`;
+const bindSeg = () => $('#v-list').querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { nature = !!b.dataset.s; $('#v-list').scrollTop = 0; pageList(); }));
+function pageNature() {
+  const all = D().places.filter((p) => p.kind), at = here || S.home;
+  const by = (k) => all.filter((p) => p.kind === k).sort((a, b) => (at ? dist(at, a.c) - dist(at, b.c) : P(a.n).tier - P(b.n).tier || a.de.localeCompare(b.de)));
+  const card = (p) => `<button class="tile pic" data-p="${p.id}">${has(p.id) ? img(p.id, 500, 'shot') : `<span class="shot none">${icon(p.kind)}</span>`}<span><b>${esc(p.de)}</b><span class="meta num">${S.visited[p.id] ? 'Visited' : at ? km(dist(at, p.c)) : esc(P(p.n).short)}${p.swim ? ' · Swim' : ''}</span></span></button>`;
+  const group = (k, name, text) => { const ps = by(k); return `<div class="stack"><div class="week"><h2 class="must">${icon(k)}${name}</h2><span class="meta num">${ps.filter((p) => S.visited[p.id]).length}/${ps.length}</span></div><p>${text}</p><div class="cards">${ps.map(card).join('')}</div></div>`; };
+  $('#v-list').innerHTML = `<h1>Lakes and parks</h1>${seg()}<p>${here ? 'Sorted by distance from you.' : at ? 'Sorted by distance from your home.' : 'Must-see districts come first. Use the location button on the map to sort them by distance.'}</p>${group('lake', 'Lakes', '“Swim” marks the city’s official bathing lakes.')}${group('park', 'Parks', 'Green places with a story, from the royal garden to the new airfield park.')}`;
+  bindSeg();
+  $('#v-list').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => place(b.dataset.p)));
+}
 async function pageList() {
+  if (nature) return pageNature();
   const { per } = await walkedStreets(), all = D().districts.features.map((f) => f.properties).sort((a, b) => a.week - b.week || a.n - b.n);
-  const state = (p) => (per[p.n] ? `${plural(per[p.n], 'street')} walked` : S.learnt.includes(p.n) ? 'Learning' : `Week ${p.week}`);
+  const state = (p) => (missing(p.n) ? `Week ${p.week} · Not on this phone` : per[p.n] ? `${plural(per[p.n], 'street')} walked` : S.learnt.includes(p.n) ? 'Learning' : `Week ${p.week}`);
   const card = (p) => `<button class="tile pic" data-n="${p.n}">${img(cover(p.n), 500, 'shot')}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span></button>`;
-  const row = (p) => `<button class="tile" data-n="${p.n}">${thumb(cover(p.n))}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span>${icon(S.learnt.includes(p.n) ? 'check' : 'next')}</button>`;
+  const row = (p) => `<button class="tile" data-n="${p.n}">${thumb(cover(p.n))}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span>${icon(missing(p.n) ? 'download' : S.learnt.includes(p.n) ? 'check' : 'next')}</button>`;
   const group = (t, name, text) => { const ps = all.filter((p) => p.tier === t); return `<div class="stack"><div class="week"><h2 class="${t === 1 ? 'must' : ''}">${t === 1 ? icon('star') : ''}${name}</h2><span class="meta num">${ps.filter((p) => S.learnt.includes(p.n)).length}/${ps.length}</span></div><p>${text}</p>${t === 1 ? `<div class="cards">${ps.map(card).join('')}</div>` : ps.map(row).join('')}</div>`; };
-  $('#v-list').innerHTML = `<h1>Districts</h1>${group(1, TIERS[1], 'Start with these eight. They hold most of the sights and history.')}${group(2, TIERS[2], 'Do these next. Each has a few things worth the trip.')}${group(3, TIERS[3], 'Mostly places to live. Learn where they are, and visit when you have time.')}`;
+  $('#v-list').innerHTML = `<h1>Districts</h1>${seg()}${group(1, TIERS[1], 'Start with these eight. They hold most of the sights and history.')}${group(2, TIERS[2], 'Do these next. Each has a few things worth the trip.')}${group(3, TIERS[3], 'Mostly places to live. Learn where they are first. Their places and walks come to your phone when you ask for them.')}`;
+  bindSeg();
   $('#v-list').querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => district(+b.dataset.n)));
 }
 async function pagePractice() {
@@ -298,22 +349,47 @@ async function pagePractice() {
   let title, text, main;
   if (q.length) { title = `${Math.min(q.length, 8)} to review`; text = 'Find places on a map without names and retell their stories. It takes up to 3 minutes.'; main = ['Start practice', run]; }
   else if (!cards.length) { title = 'Learn your first district'; text = `Look at ${esc(P(next).short)} on the map, then place it from memory.`; main = ['Show it to me', () => district(next)]; }
-  else { const d = await nextDue(); title = 'All done for today'; text = `Next review: ${d === today(1) ? 'tomorrow' : new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`; main = next ? [`Learn ${esc(P(next).short)}`, () => district(next)] : null; }
+  else { const d = await nextDue(); title = 'All done for today'; text = !d ? 'Some stories belong to a district that is not on this phone. Go online once and open the app again.' : `Next review: ${d === today(1) ? 'tomorrow' : new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`; main = next ? [`Learn ${esc(P(next).short)}`, () => district(next)] : null; }
   $('#v-practice').innerHTML = `<h1>Practice</h1>
+    <div class="card stack" id="k-ask"></div>
     <div class="card stack"><h2 class="num">${title}</h2><p>${text}</p>${main ? `<div class="actions" style="margin-top:8px"><button class="btn primary" id="p-go">${main[0]}</button></div>` : ''}</div>
     <div class="stack"><p class="meta">More drills</p>${DRILLS.map(([id, t, m, i]) => { const l = S.drills[id]; return `<button class="tile" data-play="${id}">${icon(i)}<span><b>${t}</b><span class="meta num">${l?.day === today() ? `Today ${l.right} of ${l.asked}` : m}</span></span>${icon('next')}</button>`; }).join('')}</div>
     <div class="stats num"><div class="card"><p class="meta">Learning</p><p class="big">${S.learnt.length}/25</p></div>
     <div class="card"><p class="meta">Correct</p><p class="big">${ok + bad ? Math.round((ok / (ok + bad)) * 100) + '%' : '–'}</p></div>
     <div class="card"><p class="meta">Solid</p><p class="big">${firm}</p></div></div>
     <p>Correct answers come back after 1, 3, 7 and 21 days. Mistakes come back tomorrow. A place is solid after three correct reviews in a row.</p>`;
+  askCard();
   if (main) $('#p-go').onclick = main[1];
   $('#v-practice').querySelectorAll('[data-play]').forEach((b) => (b.onclick = async () => {
-    try { const r = await play[b.dataset.play](); await pagePractice(); if (r.asked) toast(`${r.right} of ${r.asked} correct.${r.xp ? ` +${r.xp} XP.` : ''}`); } catch (e) { toast(e.message); }
+    try { const r = await play[b.dataset.play](); if (r.asked) await active(); await pagePractice(); if (r.asked) toast(`${r.right} of ${r.asked} correct.${r.xp ? ` +${r.xp} XP.` : ''}`); } catch (e) { toast(e.message); }
   }));
 }
 const nextDistrict = () => D().districts.features.map((f) => f.properties).filter((p) => !S.learnt.includes(p.n)).sort((a, b) => a.week - b.week || a.n - b.n)[0]?.n;
 function run() {
-  drill((r) => { pagePractice(); if (r?.asked) toast(`${r.right} of ${r.asked} correct.`); });
+  drill(async (r) => { if (r?.asked) await active(); await pagePractice(); if (r?.asked) toast(`${r.right} of ${r.asked} correct.`); });
+}
+
+// The Kindl's question of the day.
+function askCard() {
+  const q = question(), d = S.daily?.day === today() ? S.daily : null, days = week(), n = days.filter((x) => x.on).length;
+  if (d && D().placeById[d.id]) q.p = D().placeById[d.id]; // what was asked, even if today's pool has changed since
+  const box = $('#k-ask');
+  box.innerHTML = `<div class="kindl-row">${kindl()}<div><p class="meta">The Kindl’s question of the day</p><h2>${d ? (d.ok ? 'Correct. See you tomorrow.' : 'Not this time. See you tomorrow.') : esc(q.text)}</h2></div></div>
+    ${d ? `${hero(q.p.id, q.p.de)}<p><b>${esc(q.p.de)}</b>, ${esc(P(q.p.n).short)}. ${esc(q.p.story)}</p>${source(q.p.src, q.p.p)}<div class="actions"><button class="btn" id="k-map">${icon('map')}<span>Show on the map</span></button></div>`
+      : `${q.photo ? `<img class="hero" src="${url(q.p.id, 960)}" alt="Photo of the place in question" crossorigin="anonymous">` : ''}<div class="stack">${q.options.map(([t], i) => `<button class="btn" data-q="${i}">${esc(t)}</button>`).join('')}</div>`}
+    <div class="days" role="img" aria-label="${n} of 7 days this week">${days.map((x) => `<span class="${x.on ? 'on' : ''}${x.now ? ' now' : ''}">${x.on ? icon('check') : x.letter}</span>`).join('')}</div>
+    <p>${n ? `${plural(n, 'day')} this week.` : 'One answer fills today.'} A missed day costs nothing.</p>`;
+  box.querySelectorAll('[data-q]').forEach((b) => (b.onclick = async () => { const ok = q.options[b.dataset.q][1]; await answer(ok, q.p.id); askCard(); toast(ok ? 'Correct. +5 XP.' : `It is ${q.options.find((o) => o[1])[0]}.`); }));
+  if (d) $('#k-map').onclick = () => place(q.p.id);
+}
+// Four figures of the Kindl at the town hall. You say yourself what you found.
+function hunt() {
+  const n = S.hunt.length, el = sheet({ meta: `Marienplatz · ${n} of ${HUNT.length} found`, title: 'Find the Münchner Kindl', body: `
+    <div class="kindl-row">${kindl()}<p>${n === HUNT.length ? 'You found all four of me. Now you see me everywhere.' : 'I am hiding at the Neues Rathaus. Four of my clues lead you to me.'}</p></div>
+    ${HUNT.map(([id, clue, where, src], i) => `<div class="card stack"><p><b>${i + 1}. “${esc(clue)}”</b></p>${S.hunt.includes(id) ? `<p class="yes">${icon('check')}<span>${esc(where)}</span></p>${source(src)}` : `<p hidden data-hint="${id}">${esc(where)}</p><div class="actions"><button class="btn" data-found="${id}">Found it</button><button class="btn" data-show="${id}">Give me a hint</button></div>`}</div>`).join('')}
+    <div><p class="meta">Who is the Kindl?</p><p>Since the 13th century the city’s arms have shown a monk, because Munichen sounds like the word for monks. Artists drew him younger and younger, until he was a child. In 1847 a painter let the Kindl step out of the arms. From 1890 it was on postcards. People born in Munich are called Münchner Kindl too.</p>${source('kindl')}</div>` });
+  el.querySelectorAll('[data-show]').forEach((b) => (b.onclick = () => { $(`[data-hint="${b.dataset.show}"]`, el).hidden = false; b.disabled = true; }));
+  el.querySelectorAll('[data-found]').forEach((b) => (b.onclick = async () => { const y = $('.sheet-body', el).scrollTop; await found(b.dataset.found); hunt(); $('#sheet .sheet-body').scrollTop = y; toast(S.hunt.length === HUNT.length ? 'All four found. +10 XP.' : 'Found. +10 XP.'); }));
 }
 
 function pageGuide(open = 0) {
@@ -327,7 +403,7 @@ function pageGuide(open = 0) {
 async function welcome() {
   if (S.intro) return;
   S.intro = true; await save();
-  sheet({ meta: 'Welcome', title: 'Learn Munich on foot', body: `<p>Learn one district, walk through it, then find it on a map without names. Stories help you remember.</p>
+  sheet({ meta: 'Welcome', title: 'Learn Munich on foot', body: `<div class="kindl-row">${kindl()}<p>I am the Münchner Kindl. I ask you one question a day and give you clues on your walks.</p></div><p>Learn one district, walk through it, then find it on a map without names. Stories help you remember.</p>
     <p>The guide is always under <b>You</b>.</p>`, actions: [{ label: 'How to use the app', primary: true, icon: 'help', run: () => { setTimeout(async () => { await tab('you'); pageGuide(); }); } }, { label: 'Start now' }] });
 }
 async function pageYou() {
@@ -375,7 +451,7 @@ async function restore(e) {
   if (!f) return;
   const text = await f.text();
   sheet({ meta: 'Restore', title: 'Replace your progress?', body: '<p>Everything in the app is replaced by this backup. This cannot be undone.</p>', actions: [{ label: 'Replace', primary: true, run: async () => {
-    try { await db.importAll(text); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
+    try { await db.importAll(text); await openPacks(); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
   } }, { label: 'Cancel' }] });
 }
 function credits() {
@@ -386,6 +462,8 @@ function credits() {
     <p><b>Stories</b><br>Our own short summaries of brochures by the City of Munich. Each story links to its source and page. ${Object.values(D().sources).map(([t, u]) => link(u, esc(t))).join('. ')}. Positions: OpenStreetMap and Wikipedia.</p>
     <p><b>Photos</b><br>${link('https://commons.wikimedia.org', 'Wikimedia Commons')}. The author and licence stand under each large photo, with a link to the original. Small and large versions are scaled and cropped here. Photos come from Wikimedia’s servers when you open a page that shows them, and then stay on this phone.</p>
     <p><b>Must-see districts</b><br>Our own choice, by sights and history. It is not an official ranking.</p>
+    <p><b>Münchner Kindl</b><br>Our own drawing. It is not the city’s coat of arms or logo.</p>
+    <p><b>Bathing lakes</b><br>The city’s list of official bathing lakes, ${link('https://www.muenchen.de/node/566', 'muenchen.de')}. The app does not know the current water quality.</p>
     <p><b>Neighbourhood names</b><br>OpenStreetMap. The city numbers its sub-districts but does not name them, so names and edges are approximate.</p>
     <p><b>U-Bahn and S-Bahn</b><br>Münchner Verkehrs- und Tarifverbund GmbH (MVV), timetable data of November 2026, ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}. Lines are drawn straight between stations.</p>
     <p><b>Colours</b><br>From the City of Munich's open ${link('https://github.com/it-at-m/muc-patternlab-vue', 'design system')} (MIT). This is a private project, not an app of the City of Munich.</p>
@@ -411,9 +489,9 @@ async function boot() {
   $('#tabs').innerHTML = TABS.map(([id, t, i]) => `<button id="t-${id}">${icon(i)}<span>${t}</span></button>`).join('');
   $('#b-layers').innerHTML = icon('layers'); $('#b-locate').innerHTML = icon('locate');
   $('#b-walk').innerHTML = `${icon('walk')}<span>Start walk</span>`; $('#b-gpx').innerHTML = `${icon('upload')}<span>Import GPX</span>`;
-  await db.open(); await db.loadState(); await loadData();
+  await db.open(); await db.loadState(); await loadData(); await openPacks();
   M.initMain('map', (p) => { if (aiming) return M.main.easeTo({ center: p, duration: 300 }); const n = districtAt(p); if (n) { if (here && districtAt(here) === n && S.guess && !seen.has(n)) return hudTap(); district(n); } });
-  TABS.forEach(([id]) => ($(`#t-${id}`).onclick = () => tab(id)));
+  TABS.forEach(([id]) => ($(`#t-${id}`).onclick = () => { $('#toast').hidden = true; if (id === 'list' && !$('#v-list').hidden) nature = false; tab(id); }));
   $('#hud').onclick = hudTap; $('#b-locate').onclick = locate; $('#b-layers').onclick = layers;
   $('#b-walk').onclick = () => { if (!aiming) return startWalk(); const c = M.main.getCenter(); aiming.done(five([c.lng, c.lat])); };
   $('#b-gpx').onclick = () => (aiming ? aiming.done(null) : guide ? setGuide(null) : $('#gpx').click()); $('#gpx').onchange = gpx;
