@@ -12,7 +12,7 @@ export class Matcher {
   constructor() { this.runs = new Map(); this.done = new Map(); this.trail = []; this.missing = 0; }
 
   // A gap, a train ride or a pause: do not join what comes before and after.
-  breakTrail() { this.trail = []; this.runs.clear(); }
+  breakTrail() { this.trail = []; this.runs.clear(); this.now = null; }
 
   async add(p) { // p = [lng, lat]
     const last = this.trail[this.trail.length - 1];
@@ -32,10 +32,12 @@ export class Matcher {
       let turn = Math.abs(bearing(s.line[i - 1], s.line[i]) - heading) % 180;
       if (turn > 90) turn = 180 - turn;
       if (turn > 35) continue; // crossing it, not walking along it
-      const cost = hit.d + turn * 0.15;
+      // Stay on the current street unless another one is clearly closer.
+      const cost = hit.d + turn * 0.15 - (s.name === this.now ? 6 : 0);
       if (!best || cost < best.cost) best = { cost, name: s.name, at: hit.at };
     }
     if (!best) return;
+    this.now = best.name;
     const d = districtAt(best.at);
     if (!d) return;
     const key = `${d}|${best.name}`;
@@ -43,7 +45,8 @@ export class Matcher {
     let run = this.runs.get(key);
     if (run && dist(run.line[run.line.length - 1], at) > 90) run = null;
     if (!run) this.runs.set(key, (run = { n: 0, len: 0, line: [at], counted: false }));
-    else { run.len += dist(run.line[run.line.length - 1], at); run.line.push(at); }
+    // Real progress from where the street was joined; adding up steps would count GPS jitter.
+    else { run.len = Math.max(run.len, dist(run.line[0], at)); run.line.push(at); }
     run.n++;
     if (!run.counted && run.n >= NEED_PTS && run.len >= NEED_LEN) {
       run.counted = true;

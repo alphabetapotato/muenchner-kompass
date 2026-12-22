@@ -113,7 +113,7 @@ function fog() {
   c.setTransform(r, 0, 0, r, 0, 0);
   c.clearRect(0, 0, w, h);
   if (!S.fog) return;
-  c.fillStyle = S.dark ? 'rgba(0,20,36,.5)' : 'rgba(0,45,79,.32)';
+  c.fillStyle = S.dark ? 'rgba(0,20,36,.5)' : 'rgba(0,45,79,.24)';
   c.fillRect(0, 0, w, h);
   if (!walked.length) return;
   c.globalCompositeOperation = 'destination-out';
