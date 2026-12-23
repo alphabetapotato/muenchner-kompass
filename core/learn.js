@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 
 const STEPS = [1, 3, 7, 21];
 const MAX_CARDS = 8, MAX_MS = 180000;
-export const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const today = (add = 0, d = new Date()) => { d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export async function unlock(n) { // a district and its neighbourhoods become practice cards
   if (S.learnt.includes(n)) return false;

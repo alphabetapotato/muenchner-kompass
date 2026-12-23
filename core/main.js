@@ -8,6 +8,7 @@ import { DRILLS, play } from './extra.js';
 import { GUIDE } from './guide.js';
 import { thumb, hero, img, has, cover, savePics, url } from './pics.js';
 import { kindl, question, answer, active, week, HUNT, found } from './kindl.js';
+import { progress, city, steps, newStamps, stamp, bar, walkOfDay } from './explore.js';
 import { saveDistrict } from './tiles.js';
 import { unlock, learnStory, due, nextDue, drill, today } from './learn.js';
 import { $, esc, km, plural, sheet, closeSheet, toast } from './ui.js';
@@ -77,6 +78,8 @@ async function district(n) {
   const total = S.totals[n];
   seen.add(n); hud();
   M.highlight(n);
+  const x = progress(n), step = await steps(n);
+  const did = (ok, t) => `<p class="yes${ok ? '' : ' open'}">${ok ? icon('check') : '<span class="todo"></span>'}<span>${t}</span></p>`;
   const fact = (k, v) => `<div><p class="meta">${k}</p><p>${v}</p></div>`;
   sheet({
     meta: `District ${n} · ${star(n)}${p.own ? '' : ` · Week ${p.week}`}${learnt ? ' · Learning' : ''}`,
@@ -85,6 +88,8 @@ async function district(n) {
         <div class="card"><p class="meta">Area km²</p><p class="big">${p.km2}</p></div>
         <div class="card"><p class="meta">Streets</p><p class="big">${per[n] || 0}${total ? `/${total}` : ''}</p></div>
         <div class="card"><p class="meta">Stations</p><p class="big">${p.rail.length}</p></div></div>
+      <div class="card stack"><div class="week"><p class="meta">Explored</p><p class="big">${x.pct}%</p></div>${bar(x.pct)}<p>${x.p} of ${plural(x.allP, 'place')} and ${x.w} of ${plural(x.allW, 'walk')}</p></div>
+      <div class="card stamp-row">${stamp(n)}<div class="stack"><p class="meta">${S.stamps[n] ? `Stamp from ${day(S.stamps[n])}` : 'Your stamp'}</p>${did(step.walk, 'Complete one walk here')}${did(step.map, 'Find it on the map without names')}</div></div>
       ${fact('Next to', p.near.map((k) => esc(P(k).short)).join(', '))}
       ${fact('Neighbourhoods', p.hoods.slice(0, 12).map(esc).join(', '))}
       ${fact('U-Bahn and S-Bahn', p.rail.map(([s, l]) => `${esc(s)} <span class="meta">${esc(l.replaceAll(',', ' '))}</span>`).join(', ') || 'No station inside the district')}
@@ -263,10 +268,13 @@ function pageWalks() {
   const tile = (w, i, ws) => `${i && ws[i - 1].n === w.n ? '' : `<p class="of">${P(w.n).tier === 1 ? icon('star') : ''}${esc(P(w.n).short)}</p>`}<button class="tile" data-w="${w.id}">${thumb(walkPic(w))}<span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`;
   const more = (n) => `<p class="of">${esc(P(n).short)}</p><button class="tile" data-get="${n}">${thumb(cover(n))}<span><b>Get ${plural(D().packs[n].walks.length, 'walk')}</b><span class="meta num">Not on this phone · ${D().packs[n].kb} KB</span></span>${icon('download')}</button>`;
   const html = Object.entries(weeks).map(([k, all]) => { const ws = all.filter(fits), ps = filter && filter !== 'new' ? [] : packs[k] || []; return ws.length + ps.length ? `<div class="stack"><div class="week meta"><span>Week ${k}</span><span class="num">${all.filter((w) => S.done[w.id]).length}/${all.filter(W.counts).length}</span></div>${ws.map(tile).join('')}${ps.map(more).join('')}</div>` : ''; }).join('');
+  const d = walkOfDay(), dw = d && shape(d.w);
   $('#v-walks').innerHTML = `<h1>Walks</h1><p>Short routes with stories. A star marks the must-see districts.</p>
+    ${d ? `<div class="stack"><p class="meta">Walk of the day · ${d.why}</p><button class="tile" id="w-day">${thumb(walkPic(dw))}<span><b>${esc(dw.title)}</b><span class="meta">${esc(P(dw.n).short)}</span><br><span class="meta num">${dw.km} km · ${dw.min} min</span></span>${icon('next')}</button></div>` : ''}
     <div class="chips" role="group" aria-label="Show">${FILTERS.map(([v, t]) => `<button class="chip" data-f="${v}" aria-pressed="${v === filter}">${t}</button>`).join('')}</div>
     <button class="tile" id="w-hunt">${kindl('small')}<span><b>Find the Münchner Kindl</b><span class="meta num">Marienplatz · ${S.hunt.length} of ${HUNT.length} found</span></span>${icon(S.hunt.length === HUNT.length ? 'check' : 'next')}</button>
     ${html || '<p>You have done all of these. Choose another filter.</p>'}`;
+  if (d) $('#w-day').onclick = () => guided(d.w.id);
   $('#w-hunt').onclick = () => { tab('map'); setGuide(null); place('kindl').then(() => setTimeout(hunt)); };
   $('#v-walks').querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { const y = $('.chips').scrollLeft; filter = b.dataset.f; pageWalks(); $('.chips').scrollLeft = y; }));
   $('#v-walks').querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => guided(b.dataset.w)));
@@ -292,9 +300,9 @@ async function offline(n, b) {
 }
 
 // ---------- walks ----------
-function summary(r, title = 'Walk saved') {
+async function summary(r, title = 'Walk saved') {
   if (!r) return toast('Too short to save. Nothing was recorded.');
-  active();
+  active(); const stamps = await newStamps();
   if (r.guided.length) guide = null;
   setGuide(guide); refreshMap();
   const names = [...new Set(r.fresh.map((s) => s.name))];
@@ -305,6 +313,7 @@ function summary(r, title = 'Walk saved') {
       <div class="card"><p class="meta">New</p><p class="big">${r.fresh.length}</p></div>
       <div class="card"><p class="meta">Districts</p><p class="big">${r.districts.length}</p></div></div>
       ${r.guided.length ? `<p><b>Walk completed:</b> ${r.guided.map((w) => esc(w.title)).join(', ')}.</p>` : ''}
+      ${stamps.map(won).join('')}
       ${r.places.length ? `<div><p class="meta">New places</p><p>${r.places.map((id) => esc(D().placeById[id].de)).join(', ')}. You will be asked about them tomorrow.</p></div>` : ''}
       ${names.length ? `<div><p class="meta">New streets</p><p>${names.map(esc).join(', ')}</p></div>` : ''}
       ${r.opened.length ? `<p>Now in your practice: ${r.opened.map((d) => esc(P(d).short)).join(', ')}.</p>` : ''}
@@ -313,6 +322,7 @@ function summary(r, title = 'Walk saved') {
     actions: backupDue() ? [{ label: 'Save backup', primary: true, icon: 'download', run: backup }] : [],
   });
 }
+const won = (n, i, all, label = '<p class="meta">New stamp</p>') => `<div class="card stamp-row">${stamp(n)}<div>${label}<p><b>${esc(P(n).short)}</b></p><p>You walked there and you can find it without names.</p></div></div>`;
 const backupDue = () => S.walksSinceBackup >= 3 || (S.walksSinceBackup > 0 && Date.now() - S.lastBackup > 7 * 864e5 && S.lastBackup > 0);
 async function startWalk() {
   closeSheet();
@@ -335,8 +345,8 @@ function pageNature() {
 async function pageList() {
   if (nature) return pageNature();
   const { per } = await walkedStreets(), all = D().districts.features.map((f) => f.properties).sort((a, b) => a.week - b.week || a.n - b.n);
-  const state = (p) => (missing(p.n) ? `Week ${p.week} · Not on this phone` : per[p.n] ? `${plural(per[p.n], 'street')} walked` : S.learnt.includes(p.n) ? 'Learning' : `Week ${p.week}`);
-  const card = (p) => `<button class="tile pic" data-n="${p.n}">${img(cover(p.n), 500, 'shot')}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${p.own && !per[p.n] ? 'Your district' : state(p)}</span></span></button>`;
+  const done = (p) => progress(p.n).pct, state = (p) => (missing(p.n) && !done(p) ? `Week ${p.week} · Not on this phone` : done(p) ? `${S.stamps[p.n] ? 'Stamp · ' : ''}${done(p)}% explored` : per[p.n] ? `${plural(per[p.n], 'street')} walked` : S.learnt.includes(p.n) ? 'Learning' : `Week ${p.week}`);
+  const card = (p) => `<button class="tile pic" data-n="${p.n}">${img(cover(p.n), 500, 'shot')}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${p.own && !per[p.n] && !done(p) ? 'Your district' : state(p)}</span></span></button>`;
   const row = (p) => `<button class="tile" data-n="${p.n}">${thumb(cover(p.n))}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span>${icon(missing(p.n) ? 'download' : S.learnt.includes(p.n) ? 'check' : 'next')}</button>`;
   const group = (t, name, text) => { const ps = all.filter((p) => p.tier === t); return `<div class="stack"><div class="week"><h2 class="${t === 1 ? 'must' : ''}">${t === 1 ? icon('star') : ''}${name}</h2><span class="meta num">${ps.filter((p) => S.learnt.includes(p.n)).length}/${ps.length}</span></div><p>${text}</p>${t === 1 && !S.home ? `<button class="tile" id="l-home">${icon('home')}<span><b>Set my home</b><span class="meta">Your own district comes first</span></span>${icon('next')}</button>` : ''}${t === 1 ? `<div class="cards">${ps.map(card).join('')}</div>` : ps.map(row).join('')}</div>`; };
   $('#v-list').innerHTML = `<h1>Districts</h1>${seg()}${group(1, TIERS[1], S.home ? 'Start with your own district. The others hold most of the sights and history.' : 'Start with these eight. They hold most of the sights and history.')}${group(2, TIERS[2], 'Do these next. Each has a few things worth the trip.')}${group(3, TIERS[3], 'Mostly places to live. Learn where they are first. Their places and walks come to your phone when you ask for them.')}`;
@@ -368,7 +378,12 @@ async function pagePractice() {
 }
 const nextDistrict = () => D().districts.features.map((f) => f.properties).filter((p) => !S.learnt.includes(p.n)).sort((a, b) => a.week - b.week || a.n - b.n)[0]?.n;
 function run() {
-  drill(async (r) => { if (r?.asked) await active(); await pagePractice(); if (r?.asked) toast(`${r.right} of ${r.asked} correct.`); });
+  drill(async (r) => {
+    if (r?.asked) await active();
+    const stamps = await newStamps(); await pagePractice();
+    if (!stamps.length) return r?.asked && toast(`${r.right} of ${r.asked} correct.`);
+    sheet({ meta: r ? `${r.right} of ${r.asked} correct` : 'Practice', title: stamps.length > 1 ? 'New stamps' : 'New stamp', body: `<div class="stack">${stamps.map((n) => won(n, 0, 0, '')).join('')}</div>`, actions: [{ label: 'See all stamps', icon: 'next', run: () => { setTimeout(async () => { await tab('you'); pageStamps(); }); } }] });
+  });
 }
 
 // The Kindl's question of the day.
@@ -401,6 +416,16 @@ function pageGuide(open = 0) {
   $('#v-you').scrollTop = 0;
   $('#g-back').onclick = () => { $('#v-you').scrollTop = 0; pageYou(); };
 }
+function pageStamps() {
+  const c = city(), all = D().districts.features.map((f) => f.properties).sort((a, b) => a.n - b.n);
+  $('#v-you').innerHTML = `<h1>Stamps</h1><p>A district gives you its stamp when you have completed one walk there and found it on the map without names.</p>
+    <div class="card stack"><div class="week"><p class="meta">Munich explored</p><p class="big">${c.pct}%</p></div>${bar(c.pct)}<p>${c.p} of ${c.allP} places and ${c.w} of ${c.allW} walks</p></div>
+    <div class="stamps">${all.map((p) => { const x = progress(p.n).pct; return `<button class="tile" data-n="${p.n}" aria-label="${esc(p.short)}, ${S.stamps[p.n] ? 'stamp earned' : 'no stamp yet'}, ${x}% explored">${stamp(p.n)}<span class="name">${esc(p.short.replaceAll('-', '-\u200b').replace(/(?<=\p{L})(vorstadt|höhe|hofen|burg)/gu, '\u00ad$1'))}</span>${bar(x)}</button>`; }).join('')}</div>
+    <div class="actions"><button class="btn" id="g-back">Back to You</button></div>`;
+  $('#v-you').scrollTop = 0;
+  $('#v-you').querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => district(+b.dataset.n)));
+  $('#g-back').onclick = () => { $('#v-you').scrollTop = 0; pageYou(); };
+}
 // Shown once, on the first start.
 async function welcome() {
   if (S.intro) return;
@@ -415,6 +440,7 @@ async function pageYou() {
   const lvl = level(S.xp), need = lvl * lvl * 100 - S.xp;
   $('#v-you').innerHTML = `<h1>You</h1>
     <button class="tile" id="o-guide">${icon('help')}<span><b>How to use the app</b><span class="meta">Walks, practice, backup</span></span>${icon('next')}</button>
+    <button class="tile" id="o-stamps">${icon('stamp')}<span><b>Stamps</b><span class="meta num">${Object.keys(S.stamps).length} of 25 · Munich ${city().pct}% explored</span></span>${icon('next')}</button>
     <div class="card"><p class="meta num">Level ${lvl} · ${need} XP to next</p><p class="big">${S.xp} XP</p></div>
     <div class="stats num"><div class="card"><p class="meta">Walks</p><p class="big">${walks.length}</p></div>
       <div class="card"><p class="meta">Distance</p><p class="big">${km(sum)}</p></div>
@@ -438,7 +464,7 @@ async function pageYou() {
   $('#o-import').onclick = () => $('#o-file').click();
   $('#o-file').onchange = restore;
   $('#o-credits').onclick = credits;
-  $('#o-guide').onclick = () => pageGuide();
+  $('#o-guide').onclick = () => pageGuide(); $('#o-stamps').onclick = pageStamps;
   $('#o-update').onclick = async () => { const r = await navigator.serviceWorker?.getRegistration(); if (!r) return toast('Updates work once the app is installed.'); await r.update().catch(() => {}); setTimeout(() => { if (!r.waiting && !r.installing) toast('You have the latest version.'); }, 1500); };
   const key = (await caches.keys()).find((k) => k.startsWith('mkapp-'));
   $('#o-ver').textContent = `Version ${key ? key.slice(6) : 'not stored yet'}`;
@@ -455,7 +481,7 @@ async function restore(e) {
   if (!f) return;
   const text = await f.text();
   sheet({ meta: 'Restore', title: 'Replace your progress?', body: '<p>Everything in the app is replaced by this backup. This cannot be undone.</p>', actions: [{ label: 'Replace', primary: true, run: async () => {
-    try { await db.importAll(text); await openPacks(); await ownDistrict(); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
+    try { await db.importAll(text); await openPacks(); await ownDistrict(); await newStamps(); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
   } }, { label: 'Cancel' }] });
 }
 function credits() {
@@ -493,7 +519,7 @@ async function boot() {
   $('#tabs').innerHTML = TABS.map(([id, t, i]) => `<button id="t-${id}">${icon(i)}<span>${t}</span></button>`).join('');
   $('#b-layers').innerHTML = icon('layers'); $('#b-locate').innerHTML = icon('locate');
   buttons();
-  await db.open(); await db.loadState(); await loadData(); await openPacks(); await ownDistrict();
+  await db.open(); await db.loadState(); await loadData(); await openPacks(); await ownDistrict(); await newStamps();
   M.initMain('map', (p) => { if (aiming) return M.main.easeTo({ center: p, duration: 300 }); const n = districtAt(p); if (n) { if (here && districtAt(here) === n && S.guess && !seen.has(n)) return hudTap(); district(n); } });
   TABS.forEach(([id]) => ($(`#t-${id}`).onclick = () => { $('#toast').hidden = true; if (id === 'list' && !$('#v-list').hidden) nature = false; tab(id); }));
   $('#hud').onclick = hudTap; $('#b-locate').onclick = locate; $('#b-layers').onclick = layers;

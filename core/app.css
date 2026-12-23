@@ -220,3 +220,20 @@ label.card.row > span { flex: 1; }
 .mark.park.seen span { background: #3A7F53; border-color: #FFFFFF; }
 .mark.stop.lake span { background: #1B98D5; border-color: #FFFFFF; }
 .mark.stop.park span { background: #3A7F53; border-color: #FFFFFF; }
+
+/* Explored share and stamps */
+.bar { display: block; height: 8px; border-radius: 4px; background: var(--canvas); overflow: hidden; width: 100%; }
+.bar span { display: block; height: 100%; background: var(--soft); }
+.stamp { width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 2px dashed var(--line); color: var(--soft); }
+.stamp.on { background: var(--text); color: var(--button); border: 3px double var(--button); outline: 3px solid var(--text); outline-offset: -1px; transform: rotate(-8deg); }
+.stamp-row { display: flex; gap: 16px; align-items: center; }
+.stamp-row > div { flex: 1; min-width: 0; }
+.yes.open { color: var(--soft); }
+.yes .todo { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+.yes .todo::before { content: ''; width: 16px; height: 16px; border: 2px solid var(--line); border-radius: 50%; }
+.stamps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stamps .tile { flex-direction: column; justify-content: flex-start; gap: 8px; padding: 12px 8px; text-align: center; }
+.stamps .tile > .stamp { width: 64px; flex: none; }
+.stamps .tile > .name { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; font-size: 12px; line-height: 16px; font-weight: 600; flex: 1; display: grid; place-items: center; }
+.stamps .tile > .bar { flex: none; }
+.card .week { margin: 0; align-items: center; }

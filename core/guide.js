@@ -18,6 +18,9 @@ export const GUIDE = [
     <li>Tap one to see its story, the nearest station and its place on the map.</li>
     <li>Go there with a walk running. It counts as visited as soon as you are in the park or at the shore.</li></ol>
     <p><b>Swim</b> marks the city’s official bathing lakes. On the map, lakes have a light blue ring and parks a green one. If you tap the location button on the map first, the list starts with what is close to you.</p>`],
+  ['Walk of the day and stamps', `<ul><li><b>Walk of the day:</b> at the top of Walks. The app picks the next walk of your plan that fits the light, the season and the day of the week. After dark it only offers walks marked After dark. It does not know the weather.</li>
+    <li><b>Explored:</b> every district shows how many of its places you have visited and how many of its walks you have completed. Memorials do not count.</li>
+    <li><b>Stamps:</b> open You and tap <b>Stamps</b>. Complete one walk in a district and find it on the map without names, and its stamp is yours. There are 25.</li></ul>`],
   ['The Münchner Kindl', `<ul><li><b>Question of the day:</b> open Practice. One answer fills today in your week. A missed day costs nothing.</li>
     <li><b>Kindl clues:</b> open a walk and switch them on. You then see a clue instead of the name of the next stop, with distance and direction. The name appears when you arrive. Memorials always show their name.</li>
     <li><b>Find the Münchner Kindl:</b> at the top of Walks. Four clues lead you to its figures at the town hall.</li></ul>`],

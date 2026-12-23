@@ -18,7 +18,7 @@ export const kindl = (cls = '') => `<svg class="kindl ${cls}" viewBox="0 0 96 12
 
 // ---------- one question a day ----------
 // The date decides the question, so it stays the same all day.
-function dice(text) { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+export function dice(text) { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
 const draw = (l, r, n) => { l = [...l]; const out = []; while (l.length && out.length < n) out.push(l.splice(Math.floor(r() * l.length), 1)[0]); return out; };
 export function question() {
   const r = dice(`kindl ${today()}`), short = (n) => D().byN[n].properties.short;
