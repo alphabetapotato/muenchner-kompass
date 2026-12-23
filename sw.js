@@ -1,5 +1,5 @@
 // Change VERSION with every upload. Phones then offer the update.
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const SHELL = `mkapp-${VERSION}`;
 const TILES = 'mktiles-1';
 const PICS = 'mkpics-1', PHOTOS = 'https://upload.wikimedia.org/', MAX_PICS = 800;
