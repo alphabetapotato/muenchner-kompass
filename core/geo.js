@@ -89,6 +89,13 @@ export function station(p) { // nearest U-Bahn or S-Bahn stop, in a straight lin
   const best = data.stops.features.reduce((b, f) => { const d = dist(p, f.geometry.coordinates); return d < b.d ? { d, f } : b; }, { d: Infinity });
   return { name: best.f.properties.name, lines: best.f.properties.lines, d: best.d };
 }
+// The plan: which district belongs to which week. The district you live in (or null) comes first and counts as must-see.
+export function planFor(own) {
+  const all = data.districts.features.map((f) => f.properties);
+  data.plan ||= all.map((p) => ({ n: p.n, week: p.week, tier: p.tier })).sort((a, b) => a.week - b.week || a.n - b.n);
+  const slots = data.plan.map((x) => x.week), order = data.plan.map((x) => x.n).sort((a, b) => (b === own) - (a === own));
+  for (const p of all) { p.own = p.n === own; p.week = slots[order.indexOf(p.n)]; p.tier = p.own ? 1 : data.plan.find((x) => x.n === p.n).tier; }
+}
 export const D = () => data;
 let lastHit = null;
 export function districtAt(p) {

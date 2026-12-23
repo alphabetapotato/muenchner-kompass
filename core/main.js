@@ -1,6 +1,6 @@
 import * as db from './store.js';
 import { S, save } from './store.js';
-import { loadData, D, districtAt, dist, getPack, missing, station } from './geo.js';
+import { loadData, D, districtAt, dist, getPack, missing, station, planFor } from './geo.js';
 import * as M from './map.js';
 import * as W from './walk.js';
 import { plan } from './route.js';
@@ -21,7 +21,7 @@ let aiming = null; // set while a point is chosen on the map
 const day = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const source = (k, p) => { const [t, u] = D().sources[k]; return `<p class="src"><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>${p ? `, p. ${p}` : ''}</p>`; };
 const TIERS = { 1: 'Must-see', 2: 'Good to know', 3: 'Later' };
-const star = (n) => (P(n).tier === 1 ? `<span class="must">${icon('star')}Must-see</span>` : TIERS[P(n).tier]);
+const star = (n) => (P(n).tier === 1 ? `<span class="must">${icon('star')}Must-see</span>` : TIERS[P(n).tier]) + (P(n).own ? ' · Your district' : '');
 const level = (xp) => Math.floor(Math.sqrt(xp / 100)) + 1;
 
 async function walkedStreets() {
@@ -79,7 +79,7 @@ async function district(n) {
   M.highlight(n);
   const fact = (k, v) => `<div><p class="meta">${k}</p><p>${v}</p></div>`;
   sheet({
-    meta: `District ${n} · ${star(n)} · Week ${p.week}${learnt ? ' · Learning' : ''}`,
+    meta: `District ${n} · ${star(n)}${p.own ? '' : ` · Week ${p.week}`}${learnt ? ' · Learning' : ''}`,
     title: esc(p.name),
     body: `${hero(cover(n), p.name, D().shows[cover(n)] || D().placeById[cover(n)]?.de)}${D().about[n] ? `<div><p>${esc(D().about[n][0])}</p>${source(D().about[n][1], D().about[n][2])}</div>` : ''}<div class="stats num">
         <div class="card"><p class="meta">Area km²</p><p class="big">${p.km2}</p></div>
@@ -153,8 +153,8 @@ async function place(id) {
 const refit = () => { if (guide) M.showWalk(guide, { top: 136, bottom: 168, left: 48, right: 80 }); };
 function setGuide(w) { guide = w; M.drawPlaces(place, guide); buttons(); }
 function buttons() {
-  const [a, b] = aiming ? [aiming.label, 'Cancel'] : W.active() ? ['Back to walk', ''] : guide ? ['Start this walk', 'Close walk'] : ['Start walk', 'Import GPX'];
-  $('#b-walk').innerHTML = `${icon(aiming ? 'check' : 'walk')}<span>${a}</span>`; $('#b-gpx').innerHTML = `${icon(aiming || guide ? 'close' : 'upload')}<span>${b}</span>`; $('#b-gpx').hidden = !b;
+  const [a, b] = aiming ? [aiming.label, 'Cancel'] : W.active() ? ['Back to walk', ''] : guide ? ['Start this walk', 'Close walk'] : ['Start walk', ''];
+  $('#b-walk').innerHTML = `${icon(aiming ? 'check' : 'walk')}<span>${a}</span>`; $('#b-alt').innerHTML = `${icon('close')}<span>${b}</span>`; $('#b-alt').hidden = !b;
 }
 
 // A walk with your own start and end. Trips keep only the choice: 'home', 'start' or a point.
@@ -184,7 +184,7 @@ const walkPic = (w) => w.stops.find((s) => has(s) && !D().placeById[s].memorial)
 function walkSheet(w, note) {
   const end = (side, name) => `<button class="tile" data-end="${side}">${icon(name === 'Home' ? 'home' : 'walk')}<span><b>${esc(name)}</b><span class="meta">${side === 'start' ? 'Start' : 'End'} · Change</span></span>${icon('edit')}</button>`;
   sheet({
-    meta: `Week ${w.week} · about ${w.km} km · ${w.min} min`,
+    meta: `Week ${P(w.n).week} · about ${w.km} km · ${w.min} min`,
     title: esc(w.title),
     body: `<p data-trip="${w.id}">${loop(w) ? `Starts and ends at ${spoken(w.from)}.` : `From ${spoken(w.from)} to ${spoken(w.to)}.`}<br>${w.tags.map(esc).join(' · ')}</p>
       ${note ? `<p>${note}</p>` : ''}
@@ -227,16 +227,17 @@ const position = () => new Promise((ok, no) => {
 });
 
 // Choosing a point: the middle of the map counts. Resolves to a point, or null if cancelled.
-function aim(title, label, at) {
+function aim(title, label, at, far) { // far: nothing is known yet, so show the whole city first
   tab('map');
   return new Promise((ok) => {
     aiming = { title, label, done: (p, left) => { aiming = null; $('#aim').hidden = true; $('#v-map').classList.remove('aiming'); buttons(); hud(); if (!left) ok(p); } };
     $('#aim').hidden = false; $('#v-map').classList.add('aiming'); buttons(); hud();
-    M.main.easeTo({ center: at, zoom: Math.max(M.main.getZoom(), 16.5), duration: 600 });
+    M.main.easeTo({ center: at, zoom: far ? 11 : Math.max(M.main.getZoom(), 16.5), duration: 600 });
   });
 }
 async function setHome() {
-  const p = await aim('Where is your home?', 'Save as home', S.home || here || (guide ? guide.start : [11.5755, 48.1372]));
+  const at = S.home || here;
+  const p = await aim('Where is your home?', 'Save as home', at || [11.5755, 48.1372], !at);
   if (!p) return false;
   if (!districtAt(p)) { toast('This point is outside Munich.'); return false; }
   await changeHome(p); return true;
@@ -244,13 +245,19 @@ async function setHome() {
 async function changeHome(p) { // distances of walks that use home are worked out again
   S.home = p;
   for (const t of Object.values(S.trips)) if (t.start === 'home' || t.end === 'home') { delete t.km; delete t.min; if (!p) { if (t.start === 'home') delete t.start; if (t.end === 'home') delete t.end; } }
-  await save();
+  await save(); await ownDistrict();
 }
+// The district you live in comes first and is a must-see for you. If it is a "Later" district, its places and walks are loaded too.
+async function ownDistrict() {
+  const n = S.home && districtAt(S.home); planFor(n);
+  if (n && missing(n)) try { await getPack(n); S.packs.push(n); await save(); M.main && M.drawPlaces(place, guide); } catch {} // without a connection it can still be loaded by hand
+}
+const homeText = () => `Home saved. ${P(districtAt(S.home)).short} now comes first.`;
 const FILTERS = [['', 'All'], ['new', 'Not done'], ['Short', 'Short'], ['After dark', 'After dark'], ['Daylight', 'Daylight'], ['Winter', 'Winter']];
 let filter = '';
 function pageWalks() {
   const weeks = {}, fits = (w) => (!filter ? true : filter === 'new' ? !S.done[w.id] && W.counts(w) : w.tags.includes(filter));
-  D().walks.map(shape).sort((a, b) => P(a.n).tier - P(b.n).tier || a.n - b.n).forEach((w) => ((weeks[w.week] ||= []).push(w)));
+  D().walks.map(shape).sort((a, b) => P(a.n).tier - P(b.n).tier || a.n - b.n).forEach((w) => ((weeks[P(w.n).week] ||= []).push(w)));
   const packs = {};
   Object.keys(D().packs).map(Number).filter((n) => missing(n) && D().packs[n].walks.length).forEach((n) => { (packs[P(n).week] ||= []).push(n); weeks[P(n).week] ||= []; });
   const tile = (w, i, ws) => `${i && ws[i - 1].n === w.n ? '' : `<p class="of">${P(w.n).tier === 1 ? icon('star') : ''}${esc(P(w.n).short)}</p>`}<button class="tile" data-w="${w.id}">${thumb(walkPic(w))}<span><b>${esc(w.title)}</b><span class="meta num">${w.km} km · ${w.min} min · ${w.own ? `From ${esc(w.from)}` : w.tags.map(esc).join(' · ')}</span></span>${icon(S.done[w.id] ? 'check' : 'next')}</button>`;
@@ -265,11 +272,11 @@ function pageWalks() {
   $('#v-walks').querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => guided(b.dataset.w)));
   bindGet(() => { const y = $('#v-walks').scrollTop; pageWalks(); $('#v-walks').scrollTop = y; });
 }
-async function share(text) {
+async function share(text, done = 'Question copied. Paste it into Claude.') {
   let copied = false;
   try { await navigator.clipboard.writeText(text); copied = true; } catch {}
   if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  toast(copied ? 'Question copied. Paste it into Claude.' : 'Sharing is not available here.');
+  toast(copied ? done : 'Sharing is not available here.');
 }
 async function offline(n, b) {
   b.disabled = true;
@@ -311,12 +318,6 @@ async function startWalk() {
   closeSheet();
   try { await W.start((r) => summary(r), moved, guide, () => { tab('map'); buttons(); if (here) M.main.easeTo({ center: here, zoom: 16 }); }); } catch (e) { toast(e.message); }
 }
-async function gpx(e) {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  toast('Reading the track…');
-  try { summary(await W.importGpx(await f.text(), (x) => toast(`Matching streets… ${Math.round(x * 100)}%`)), 'Track imported'); $('#toast').hidden = true; } catch (err) { toast(err.message); }
-}
 
 // ---------- pages ----------
 let nature = false; // the Districts tab shows districts or lakes and parks
@@ -335,12 +336,13 @@ async function pageList() {
   if (nature) return pageNature();
   const { per } = await walkedStreets(), all = D().districts.features.map((f) => f.properties).sort((a, b) => a.week - b.week || a.n - b.n);
   const state = (p) => (missing(p.n) ? `Week ${p.week} · Not on this phone` : per[p.n] ? `${plural(per[p.n], 'street')} walked` : S.learnt.includes(p.n) ? 'Learning' : `Week ${p.week}`);
-  const card = (p) => `<button class="tile pic" data-n="${p.n}">${img(cover(p.n), 500, 'shot')}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span></button>`;
+  const card = (p) => `<button class="tile pic" data-n="${p.n}">${img(cover(p.n), 500, 'shot')}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${p.own && !per[p.n] ? 'Your district' : state(p)}</span></span></button>`;
   const row = (p) => `<button class="tile" data-n="${p.n}">${thumb(cover(p.n))}<span><b>${p.n} ${esc(p.short)}</b><span class="meta num">${state(p)}</span></span>${icon(missing(p.n) ? 'download' : S.learnt.includes(p.n) ? 'check' : 'next')}</button>`;
-  const group = (t, name, text) => { const ps = all.filter((p) => p.tier === t); return `<div class="stack"><div class="week"><h2 class="${t === 1 ? 'must' : ''}">${t === 1 ? icon('star') : ''}${name}</h2><span class="meta num">${ps.filter((p) => S.learnt.includes(p.n)).length}/${ps.length}</span></div><p>${text}</p>${t === 1 ? `<div class="cards">${ps.map(card).join('')}</div>` : ps.map(row).join('')}</div>`; };
-  $('#v-list').innerHTML = `<h1>Districts</h1>${seg()}${group(1, TIERS[1], 'Start with these eight. They hold most of the sights and history.')}${group(2, TIERS[2], 'Do these next. Each has a few things worth the trip.')}${group(3, TIERS[3], 'Mostly places to live. Learn where they are first. Their places and walks come to your phone when you ask for them.')}`;
+  const group = (t, name, text) => { const ps = all.filter((p) => p.tier === t); return `<div class="stack"><div class="week"><h2 class="${t === 1 ? 'must' : ''}">${t === 1 ? icon('star') : ''}${name}</h2><span class="meta num">${ps.filter((p) => S.learnt.includes(p.n)).length}/${ps.length}</span></div><p>${text}</p>${t === 1 && !S.home ? `<button class="tile" id="l-home">${icon('home')}<span><b>Set my home</b><span class="meta">Your own district comes first</span></span>${icon('next')}</button>` : ''}${t === 1 ? `<div class="cards">${ps.map(card).join('')}</div>` : ps.map(row).join('')}</div>`; };
+  $('#v-list').innerHTML = `<h1>Districts</h1>${seg()}${group(1, TIERS[1], S.home ? 'Start with your own district. The others hold most of the sights and history.' : 'Start with these eight. They hold most of the sights and history.')}${group(2, TIERS[2], 'Do these next. Each has a few things worth the trip.')}${group(3, TIERS[3], 'Mostly places to live. Learn where they are first. Their places and walks come to your phone when you ask for them.')}`;
   bindSeg();
   $('#v-list').querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => district(+b.dataset.n)));
+  if (!S.home) $('#l-home').onclick = async () => { const ok = await setHome(); tab('list'); if (ok) toast(homeText()); };
 }
 async function pagePractice() {
   const q = await due(), cards = await db.all('cards'), next = nextDistrict();
@@ -404,7 +406,7 @@ async function welcome() {
   if (S.intro) return;
   S.intro = true; await save();
   sheet({ meta: 'Welcome', title: 'Learn Munich on foot', body: `<div class="kindl-row">${kindl()}<p>I am the Münchner Kindl. I ask you one question a day and give you clues on your walks.</p></div><p>Learn one district, walk through it, then find it on a map without names. Stories help you remember.</p>
-    <p>The guide is always under <b>You</b>.</p>`, actions: [{ label: 'How to use the app', primary: true, icon: 'help', run: () => { setTimeout(async () => { await tab('you'); pageGuide(); }); } }, { label: 'Start now' }] });
+    <p><b>Do you live here?</b> Set your home and your own district comes first. Your home stays on this phone. If you are visiting, start in the city centre.</p>`, actions: [{ label: 'Set my home', primary: true, icon: 'home', run: () => { setTimeout(async () => { if (await setHome()) { district(districtAt(S.home)); toast(homeText()); } }); } }, { label: 'How to use the app', icon: 'help', run: () => { setTimeout(async () => { await tab('you'); pageGuide(); }); } }, { label: 'Start now' }] });
 }
 async function pageYou() {
   const walks = (await db.all('walks')).map(([, w]) => w).sort((a, b) => b.start - a.start), { all } = await walkedStreets();
@@ -419,17 +421,19 @@ async function pageYou() {
       <div class="card"><p class="meta">Streets</p><p class="big">${all.length}</p></div></div>
     ${walks.length ? `<div class="card stack"><p class="meta">Last walks</p>${walks.slice(0, 5).map((w) => `<p class="num">${new Date(w.start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${km(w.distance)}, ${plural(w.streets.length, 'street')}</p>`).join('')}</div>` : ''}
     <div class="card"><label class="row"><span>Guess the district first</span><input type="checkbox" id="o-guess" ${S.guess ? 'checked' : ''}></label></div>
-    <div class="card stack"><p class="meta">Home</p><p>${S.home ? 'Your home is saved only on this phone. Walks can start or end there.' : 'Save your home to start walks there. It stays on this phone.'}</p>
+    <div class="card stack"><p class="meta">Home</p><p>${S.home ? `You live in ${esc(P(districtAt(S.home)).short)}, so this district comes first and is a must-see for you. Walks can start or end at home. Your home is saved only on this phone.` : 'Set your home and your own district comes first, as a must-see. Walks can start or end there. It stays on this phone, and a point close by is enough.'}</p>
       <div class="actions"><button class="btn" id="o-home">${S.home ? 'Change' : 'Set my home'}</button>${S.home ? '<button class="btn" id="o-nohome">Delete</button>' : ''}</div></div>
     <div class="card stack"><p class="meta">Backup</p><p>${persisted ? 'Your progress is stored on this phone.' : 'Your progress is stored on this phone, but Chrome may delete it if space runs out.'} ${S.lastBackup ? `Last backup: ${new Date(S.lastBackup).toLocaleDateString('en-GB')}.` : 'No backup yet.'}</p>
       <p>The backup shows where you walked and where your home is. Keep it private.</p>
       <div class="actions"><button class="btn" id="o-export">${icon('download')}Save</button><button class="btn" id="o-import">${icon('upload')}Restore</button></div><input type="file" id="o-file" hidden></div>
     <div class="card stack"><p class="meta">App</p><p class="num" id="o-ver">Version …</p>
       <div class="actions"><button class="btn" id="o-update">Check for update</button><button class="btn" id="o-credits">Sources</button></div>
-      <p><a href="./test/">Open the phone test</a></p></div>`;
+    </div>
+    <div class="card stack"><p class="meta">For others</p><p>Anyone can use this app. Everyone has their own home, plan and progress on their own phone.</p><div class="actions"><button class="btn" id="o-share">${icon('share')}Share this app</button></div></div>`;
+  $('#o-share').onclick = () => share(`Münchner Kompass: learn Munich on foot. Free, no account.\n${new URL('./', location.href).href}`, 'Link copied. Paste it into a message.');
   $('#o-guess').onchange = (e) => { S.guess = e.target.checked; save(); hud(); };
-  $('#o-home').onclick = async () => { const ok = await setHome(); tab('you'); if (ok) toast('Home saved on this phone.'); };
-  if (S.home) $('#o-nohome').onclick = async () => { await changeHome(null); pageYou(); toast('Home deleted.'); };
+  $('#o-home').onclick = async () => { const ok = await setHome(); tab('you'); if (ok) toast(homeText()); };
+  if (S.home) $('#o-nohome').onclick = async () => { await changeHome(null); pageYou(); toast('Home deleted. The plan starts in the city centre again.'); };
   $('#o-export').onclick = backup;
   $('#o-import').onclick = () => $('#o-file').click();
   $('#o-file').onchange = restore;
@@ -451,7 +455,7 @@ async function restore(e) {
   if (!f) return;
   const text = await f.text();
   sheet({ meta: 'Restore', title: 'Replace your progress?', body: '<p>Everything in the app is replaced by this backup. This cannot be undone.</p>', actions: [{ label: 'Replace', primary: true, run: async () => {
-    try { await db.importAll(text); await openPacks(); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
+    try { await db.importAll(text); await openPacks(); await ownDistrict(); M.setDark(); refreshMap(); hud(); pageYou(); toast('Backup restored.'); } catch (err) { toast(err instanceof SyntaxError ? 'This file is not a backup.' : err.message); }
   } }, { label: 'Cancel' }] });
 }
 function credits() {
@@ -461,7 +465,7 @@ function credits() {
     <p><b>District boundaries</b><br>Datenquelle: Landeshauptstadt München, GeodatenService, ${link('https://opendata.muenchen.de/dataset/vablock_bezirksteil_opendata', 'opendata.muenchen.de')}, ${link('https://www.govdata.de/dl-de/by-2-0', 'dl-de/by-2-0')}. Simplified and merged into districts.</p>
     <p><b>Stories</b><br>Our own short summaries of brochures by the City of Munich. Each story links to its source and page. ${Object.values(D().sources).map(([t, u]) => link(u, esc(t))).join('. ')}. Positions: OpenStreetMap and Wikipedia.</p>
     <p><b>Photos</b><br>${link('https://commons.wikimedia.org', 'Wikimedia Commons')}. The author and licence stand under each large photo, with a link to the original. Small and large versions are scaled and cropped here. Photos come from Wikimedia’s servers when you open a page that shows them, and then stay on this phone.</p>
-    <p><b>Must-see districts</b><br>Our own choice, by sights and history. It is not an official ranking.</p>
+    <p><b>Must-see districts</b><br>Our own choice, by sights and history. It is not an official ranking. The district you live in is added for you.</p>
     <p><b>Münchner Kindl</b><br>Our own drawing. It is not the city’s coat of arms or logo.</p>
     <p><b>Bathing lakes</b><br>The city’s list of official bathing lakes, ${link('https://www.muenchen.de/node/566', 'muenchen.de')}. The app does not know the current water quality.</p>
     <p><b>Neighbourhood names</b><br>OpenStreetMap. The city numbers its sub-districts but does not name them, so names and edges are approximate.</p>
@@ -488,13 +492,13 @@ function tab(id) {
 async function boot() {
   $('#tabs').innerHTML = TABS.map(([id, t, i]) => `<button id="t-${id}">${icon(i)}<span>${t}</span></button>`).join('');
   $('#b-layers').innerHTML = icon('layers'); $('#b-locate').innerHTML = icon('locate');
-  $('#b-walk').innerHTML = `${icon('walk')}<span>Start walk</span>`; $('#b-gpx').innerHTML = `${icon('upload')}<span>Import GPX</span>`;
-  await db.open(); await db.loadState(); await loadData(); await openPacks();
+  buttons();
+  await db.open(); await db.loadState(); await loadData(); await openPacks(); await ownDistrict();
   M.initMain('map', (p) => { if (aiming) return M.main.easeTo({ center: p, duration: 300 }); const n = districtAt(p); if (n) { if (here && districtAt(here) === n && S.guess && !seen.has(n)) return hudTap(); district(n); } });
   TABS.forEach(([id]) => ($(`#t-${id}`).onclick = () => { $('#toast').hidden = true; if (id === 'list' && !$('#v-list').hidden) nature = false; tab(id); }));
   $('#hud').onclick = hudTap; $('#b-locate').onclick = locate; $('#b-layers').onclick = layers;
-  $('#b-walk').onclick = () => { if (!aiming) return startWalk(); const c = M.main.getCenter(); aiming.done(five([c.lng, c.lat])); };
-  $('#b-gpx').onclick = () => (aiming ? aiming.done(null) : guide ? setGuide(null) : $('#gpx').click()); $('#gpx').onchange = gpx;
+  $('#b-walk').onclick = () => { if (!aiming) return startWalk(); if (M.main.getZoom() < 15) { M.main.easeTo({ zoom: 16.5, duration: 600 }); return toast('Check the point under the cross, then tap again.'); } const c = M.main.getCenter(); aiming.done(five([c.lng, c.lat])); };
+  $('#b-alt').onclick = () => (aiming ? aiming.done(null) : setGuide(null));
   W.bindWalk(); hud(); tab('map'); refreshMap();
   navigator.storage?.persist?.();
   const r = await W.recover(); if (r) summary(r, 'Unfinished walk saved'); else await welcome();

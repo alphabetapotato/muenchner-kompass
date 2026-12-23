@@ -1,15 +1,16 @@
 // How to use the app. Button names must match the ones on screen.
 export const GUIDE = [
-  ['Start here', `<ol><li>Open <b>Districts</b> and choose <b>Milbertshofen-Am Hart</b>.</li>
+  ['Start here', `<ol><li>Open <b>Districts</b> and tap <b>Set my home</b>. Zoom in until the cross is on or near your building, then tap <b>Save as home</b>. If you are visiting, skip this step.</li>
+    <li>Choose the first district in the list.</li>
     <li>Read the short facts, then tap <b>Learn this district</b>.</li>
     <li>Tap <b>Save offline</b>, so the map and the photos also work without a connection.</li>
     <li>Open <b>Practice</b> and place the district on a map without names.</li>
     <li>Open <b>Walks</b> and choose a walk for the next dry evening.</li></ol>
-    <p>One district is enough to start. The plan adds at most four a week. The eight districts with a star are <b>Must-see</b> and come first. Then follow <b>Good to know</b> and <b>Later</b>.</p>
+    <p>One district is enough to start. The plan adds at most four a week. The districts with a star are <b>Must-see</b>: eight for everyone, plus the one you live in, which comes first. Then follow <b>Good to know</b> and <b>Later</b>.</p>
     <p>The places and walks of the <b>Later</b> districts are not on your phone at first. Open such a district and tap <b>Get this district</b>. It takes a second and then stays.</p>`],
   ['Choose a walk and start at home', `<ol><li>Open <b>Walks</b> and tap a walk.</li>
     <li>Tap the first tile, marked <b>Start · Change</b>.</li>
-    <li>Tap <b>Set my home</b>. Move the map until the cross is on your building. Then tap <b>Save as home</b>.</li>
+    <li>Tap <b>Home</b>. If you have not saved it yet, tap <b>Set my home</b>, move the map until the cross is on your building, and tap <b>Save as home</b>.</li>
     <li>If you like, change the end too. <b>Back to the start</b> makes it a round trip.</li>
     <li>Check the line on the map, the distance and the time.</li></ol>
     <p>The stops are put in the shortest order. The line is a suggestion: follow the signs and crossings you find. Your home stays on this phone.</p>`],
@@ -47,13 +48,12 @@ export const GUIDE = [
     <li><b>One longer walk at the weekend:</b> look for Daylight.</li>
     <li><b>Before each walk:</b> say out loud which way is north.</li></ul>
     <p>If you miss a week, carry on where you stopped. Nothing is lost.</p>`],
-  ['Import a recorded walk', `<ol><li>Record a walk with any app that can export GPX.</li>
-    <li>On the map, tap <b>Import GPX</b> and choose the file.</li></ol>
-    <p>The app counts only the parts you walked. Anything faster than 15 km/h, such as a train ride, is left out. If a guided walk is open, tap <b>Close walk</b> first.</p>`],
   ['Backup and updates', `<ul><li><b>Save a backup:</b> open You and tap <b>Save</b> under Backup. Do this after every few walks.</li>
     <li><b>New phone:</b> install the app there, then tap <b>Restore</b> and choose the backup file. Go online once, so that your Later districts load again.</li>
     <li><b>Update:</b> tap <b>Update now</b> when it appears, or <b>Check for update</b> under You.</li></ul>
     <p>Your progress exists only on this phone. If you delete the app or its data in Chrome, only a backup brings it back. The file shows your walks and your home, so keep it private.</p>`],
+  ['Share it with others', `<p>Open <b>You</b> and tap <b>Share this app</b>. The link opens the app in the browser, and Chrome on Android can install it from its menu.</p>
+    <p>Everyone starts with an empty map and sets their own home. Homes, walks and points are never sent to anyone.</p>`],
   ['If something does not work', `<ul><li><b>No location:</b> in Chrome, open the site settings for this app and allow location. Then try outdoors.</li>
     <li><b>GPS too inaccurate:</b> wait a minute away from high buildings.</li>
     <li><b>Compass is wrong:</b> move the phone in a figure of eight, away from cars and metal.</li>

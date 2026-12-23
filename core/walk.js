@@ -1,8 +1,8 @@
-// Live walks and GPX imports.
+// Live walks.
 import * as db from './store.js';
 import { S, save } from './store.js';
 import { dist, wind, D } from './geo.js';
-import { Matcher, walkedParts, lengthOf, parseGpx, MAX_ACC, MAX_SPEED } from './match.js';
+import { Matcher, MAX_ACC, MAX_SPEED } from './match.js';
 import { unlock, learnStory } from './learn.js';
 import { $, km } from './ui.js';
 import { kindl } from './kindl.js';
@@ -44,23 +44,6 @@ export async function record({ matcher, distance, start, end, source, near = [] 
   await db.put('walks', String(start), { start, end, source, distance: Math.round(distance), streets: found.map((s) => s.k), fresh: fresh.length, districts, xp });
   await save();
   return { places, guided, found, fresh, districts, opened, xp, distance, minutes: Math.round((end - start) / 60000), missing: matcher.missing };
-}
-
-export async function importGpx(text, onProgress) {
-  const pts = parseGpx(text);
-  if (await db.get('walks', String(pts[0].t))) throw new Error('This walk is already saved.');
-  const { parts, kept, rejected, hasAcc } = walkedParts(pts);
-  if (!parts.length) throw new Error('No walking found in this file. It may be a ride or too inaccurate.');
-  const m = new Matcher();
-  let distance = 0, n = 0;
-  const near = new Set();
-  for (const part of parts) {
-    m.breakTrail();
-    for (const { p } of part) { await m.add(p); placesNear(p).forEach((id) => near.add(id)); if (!(++n % 50)) onProgress?.(n / kept); }
-    distance += lengthOf(part);
-  }
-  if (m.missing > kept / 4) throw new Error('The street map could not be loaded. Go online and import again.');
-  return { ...(await record({ matcher: m, near: [...near], distance, start: pts[0].t, end: pts[pts.length - 1].t, source: 'gpx' })), rejected, hasAcc };
 }
 
 // --- live walk with the screen kept on ---

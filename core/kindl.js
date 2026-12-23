@@ -23,7 +23,7 @@ const draw = (l, r, n) => { l = [...l]; const out = []; while (l.length && out.l
 export function question() {
   const r = dice(`kindl ${today()}`), short = (n) => D().byN[n].properties.short;
   const all = D().places.filter((p) => !p.memorial && !D().packs[p.n]); // packs come and go, so the question does not depend on them
-  const mine = all.filter((p) => S.learnt.includes(p.n) || [1, 11].includes(p.n) || p.kind);
+  const mine = all.filter((p) => S.learnt.includes(p.n) || p.n === 1 || D().byN[p.n].properties.own || p.kind);
   const [p] = draw(mine, r, 1), kind = r();
   if (kind < 0.4 && inQuiz(p.id)) return { p, text: 'What does this photo show?', photo: true, options: draw([p, ...draw(all.filter((x) => x.id !== p.id && !!x.kind === !!p.kind), r, 2)], r, 3).map((x) => [x.de, x.id === p.id]) };
   if (kind < 0.7) return { p, text: `“${p.en}”. Which place is this?`, options: draw([p, ...draw(all.filter((x) => x.id !== p.id && x.kind === p.kind), r, 2)], r, 3).map((x) => [x.de, x.id === p.id]) };
